@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+
+    <title>Borofirst — Loan Origination System</title>
+    <meta
+      name="description"
+      content="Borofirst Services Private Limited — enterprise loan origination platform for corporate DSA operations."
+    />
+    <meta name="author" content="Borofirst Services Private Limited" />
+    <meta name="theme-color" content="#0b2545" />
+    <meta name="color-scheme" content="light dark" />
+
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <meta property="og:title" content="Borofirst — Loan Origination System" />
+    <meta
+      property="og:description"
+      content="Enterprise loan origination platform for corporate DSA operations."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Borofirst" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Fonts.
+         Previously seven families were requested (Fira Code, Geist Mono, Geist,
+         Inter, JetBrains Mono, Montserrat, Noto Serif) and none of them was
+         Plus Jakarta Sans — the app's actual --font-sans, which arrived via a
+         render-blocking @import inside index.css. This loads exactly the two
+         families the design tokens reference, and nothing else. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+      crossorigin
+    />
+
+    <!-- Set the theme class before first paint so there is no flash of the
+         wrong theme. Runs synchronously and must stay in <head>. -->
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("theme");
+          var theme = stored;
+          if (theme === "system" || !theme) {
+            theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+              ? "dark"
+              : "light";
+          }
+          document.documentElement.classList.add(theme);
+          document.documentElement.style.colorScheme = theme;
+        } catch (e) {
+          /* localStorage unavailable (private mode / blocked cookies) */
+        }
+      })();
+    </script>
+
+    <link href="/src/index.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>
+      <div style="padding: 2rem; font-family: system-ui, sans-serif">
+        <h1>JavaScript is required</h1>
+        <p>Borofirst needs JavaScript enabled to run. Please enable it and reload.</p>
+      </div>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

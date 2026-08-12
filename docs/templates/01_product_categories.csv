@@ -1,0 +1,4 @@
+code,name,is_secured,requires_property,sort_order
+#EXAMPLE,Home Loan,TRUE,TRUE,10
+#EXAMPLE,Loan Against Property,TRUE,TRUE,20
+#EXAMPLE,Personal Loan,FALSE,FALSE,30

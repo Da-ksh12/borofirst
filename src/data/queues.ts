@@ -1,0 +1,341 @@
+/**
+ * Department queues and dashboards.
+ *
+ * Every hook here calls a PostgreSQL function that Phases 08 and 09 built and
+ * tested. Nothing is reimplemented client-side: `credit_queue()` already
+ * applies the caller's scope, `decide_technical()` already refuses to approve
+ * without twelve photographs, and so on. The client's job is to call them and
+ * render the result.
+ *
+ * Row types mirror each function's `RETURNS TABLE (…)` declaration. When types
+ * are regenerated against the live project these become checked rather than
+ * asserted; until then, each is annotated with the migration that defines it.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { rpc } from "./client.ts";
+import { isSupabaseConfigured } from "@/lib/env.ts";
+import { QK } from "@/realtime/registry.ts";
+
+// ── Shared row shapes ────────────────────────────────────────────────────────
+
+/** Common columns every queue function returns. */
+type QueueBase = {
+  application_id: string;
+  application_number: string;
+  customer_name: string;
+  status: string | null;
+  sla_due_at: string | null;
+  is_overdue: boolean | null;
+};
+
+/** `credit_queue(p_scope, p_limit)` — 0034_credit_department.sql */
+export type CreditQueueRow = QueueBase & {
+  product_name: string | null;
+  requested_amount: number | null;
+  foir_percent: number | null;
+  ltv_percent: number | null;
+  risk_grade: string | null;
+  assigned_to: string | null;
+  priority: string | null;
+  days_pending: number | null;
+};
+
+/** `banking_queue(p_scope, p_limit)` — 0035_banking_department.sql */
+export type BankingQueueRow = QueueBase & {
+  lender_name: string | null;
+  sanctioned_amount: number | null;
+  disbursed_amount: number | null;
+  bank_status: string | null;
+  days_pending: number | null;
+};
+
+/** `legal_queue(p_scope, p_limit)` — 0039_legal_department.sql */
+export type LegalQueueRow = QueueBase & {
+  property_code: string | null;
+  property_type: string | null;
+  risk_grade: string | null;
+  officer_name: string | null;
+  advocate_name: string | null;
+  days_pending: number | null;
+};
+
+/** `technical_queue(p_scope, p_limit)` — 0040_technical_department.sql */
+export type TechnicalQueueRow = QueueBase & {
+  property_code: string | null;
+  property_type: string | null;
+  risk_grade: string | null;
+  officer_name: string | null;
+  valuer_name: string | null;
+  site_visit_at: string | null;
+  market_value: number | null;
+  days_pending: number | null;
+};
+
+/** `verification_queue(p_scope, p_limit)` — 0042_property_management_and_config.sql */
+export type VerificationQueueRow = {
+  review_type: "legal" | "technical";
+  review_id: string;
+  application_id: string;
+  application_number: string;
+  customer_name: string;
+  property_code: string | null;
+  status: string | null;
+  risk_grade: string | null;
+  assigned_to: string | null;
+  panel_member: string | null;
+  sla_due_at: string | null;
+  is_overdue: boolean | null;
+  open_deficiencies: number | null;
+  days_pending: number | null;
+};
+
+/** `deficiency_queue(p_scope, p_limit)` — 0041_document_verification.sql */
+export type DeficiencyQueueRow = {
+  deficiency_id: string;
+  deficiency_number: string | null;
+  application_id: string;
+  application_number: string;
+  customer_name: string;
+  deficiency_type: string;
+  title: string;
+  severity: string;
+  is_blocking: boolean;
+  status: string;
+  raised_by_department: string | null;
+  due_at: string | null;
+  is_overdue: boolean | null;
+  days_open: number | null;
+  raised_at: string;
+};
+
+/** `department_queue(p_department_code, p_scope, p_limit)` — 0036 */
+export type DepartmentQueueRow = QueueBase & {
+  stage: string | null;
+  assigned_to: string | null;
+  priority: string | null;
+  days_in_stage: number | null;
+};
+
+// ── Queue hooks ──────────────────────────────────────────────────────────────
+
+const QUEUE_STALE = 30_000;
+
+export function useCreditQueue(scope = "department", limit = 50) {
+  return useQuery({
+    queryKey: [...QK.creditQueue, scope, limit],
+    enabled: isSupabaseConfigured,
+    staleTime: QUEUE_STALE,
+    queryFn: () =>
+      rpc<CreditQueueRow[]>("credit_queue", { p_scope: scope, p_limit: limit }),
+  });
+}
+
+export function useBankingQueue(scope = "department", limit = 50) {
+  return useQuery({
+    queryKey: [...QK.bankingQueue, scope, limit],
+    enabled: isSupabaseConfigured,
+    staleTime: QUEUE_STALE,
+    queryFn: () =>
+      rpc<BankingQueueRow[]>("banking_queue", { p_scope: scope, p_limit: limit }),
+  });
+}
+
+export function useLegalQueue(scope = "department", limit = 50) {
+  return useQuery({
+    queryKey: [...QK.legalQueue, scope, limit],
+    enabled: isSupabaseConfigured,
+    staleTime: QUEUE_STALE,
+    queryFn: () =>
+      rpc<LegalQueueRow[]>("legal_queue", { p_scope: scope, p_limit: limit }),
+  });
+}
+
+export function useTechnicalQueue(scope = "department", limit = 50) {
+  return useQuery({
+    queryKey: [...QK.technicalQueue, scope, limit],
+    enabled: isSupabaseConfigured,
+    staleTime: QUEUE_STALE,
+    queryFn: () =>
+      rpc<TechnicalQueueRow[]>("technical_queue", { p_scope: scope, p_limit: limit }),
+  });
+}
+
+export function useVerificationQueue(scope = "pending", limit = 50) {
+  return useQuery({
+    queryKey: [...QK.verificationQueue, scope, limit],
+    enabled: isSupabaseConfigured,
+    staleTime: QUEUE_STALE,
+    queryFn: () =>
+      rpc<VerificationQueueRow[]>("verification_queue", {
+        p_scope: scope,
+        p_limit: limit,
+      }),
+  });
+}
+
+export function useDeficiencyQueue(scope = "open", limit = 50) {
+  return useQuery({
+    queryKey: [...QK.deficiencyQueue, scope, limit],
+    enabled: isSupabaseConfigured,
+    staleTime: QUEUE_STALE,
+    queryFn: () =>
+      rpc<DeficiencyQueueRow[]>("deficiency_queue", {
+        p_scope: scope,
+        p_limit: limit,
+      }),
+  });
+}
+
+export function useDepartmentQueue(
+  departmentCode: string,
+  scope = "pending",
+  limit = 50,
+) {
+  return useQuery({
+    queryKey: [...QK.departmentQueue, departmentCode, scope, limit],
+    enabled: isSupabaseConfigured && Boolean(departmentCode),
+    staleTime: QUEUE_STALE,
+    queryFn: () =>
+      rpc<DepartmentQueueRow[]>("department_queue", {
+        p_department_code: departmentCode,
+        p_scope: scope,
+        p_limit: limit,
+      }),
+  });
+}
+
+// ── Dashboards ───────────────────────────────────────────────────────────────
+// Each returns a single JSONB document rather than a row set.
+//
+// ⚠ These types were previously written from the MIGRATIONS and had drifted
+// from what the functions actually return. `BankingDashboard` declared
+// `pending_login`, `logged_in`, `disbursed` and `sanction_amount` — none of
+// which exist in the payload. `bank/approvals/page.tsx` read two of them
+// through `?? 0`, so those tiles rendered a confident **0** on a page that
+// looked fully wired. That is BUG-06 in its most misleading form: not a missing
+// query, but a query whose result was silently discarded by a wrong type.
+//
+// Every shape below was captured from the LIVE project, not inferred. The
+// nulls are real: `approval_rate` is null when no decisions fell in the period,
+// which is not the same as zero and must not be rendered as 0%.
+//
+// Regenerating types against the project would make these checked rather than
+// asserted; until then, treat any change here as requiring a live probe.
+
+export type CreditDashboard = {
+  today_received: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  overdue: number;
+  /** Null when the period contains no decisions — no denominator. */
+  approval_rate: number | null;
+  avg_processing_hours: number | null;
+  risk_distribution: Record<string, number> | null;
+  employee_productivity: Array<Record<string, unknown>> | null;
+};
+
+export type BankingDashboard = {
+  pending_submission: number;
+  submitted: number;
+  sanctioned: number;
+  rejected: number;
+  open_queries: number;
+  overdue_at_lender: number;
+  disbursed_count: number;
+  disbursed_amount: number;
+  avg_login_to_sanction_days: number | null;
+  by_lender: Array<Record<string, unknown>> | null;
+};
+
+export type LegalDashboard = {
+  pending_cases: number;
+  today_approvals: number;
+  today_rejections: number;
+  overdue: number;
+  approval_rate: number | null;
+  avg_processing_days: number | null;
+  case_aging: Record<string, number> | null;
+  risk_distribution: Record<string, number> | null;
+  advocate_performance: Array<Record<string, unknown>> | null;
+  officer_productivity: Array<Record<string, unknown>> | null;
+};
+
+export type TechnicalDashboard = {
+  pending_inspections: number;
+  completed_visits: number;
+  pending_valuation: number;
+  valuation_reports: number;
+  reinspections: number;
+  rejected_properties: number;
+  overdue: number;
+  avg_inspection_days: number | null;
+  avg_total_days: number | null;
+  risk_distribution: Record<string, number> | null;
+  valuer_performance: Array<Record<string, unknown>> | null;
+};
+
+export function useCreditDashboard() {
+  return useQuery({
+    queryKey: [...QK.dashboard, "credit"],
+    enabled: isSupabaseConfigured,
+    queryFn: () => rpc<CreditDashboard>("credit_dashboard"),
+  });
+}
+
+export function useBankingDashboard() {
+  return useQuery({
+    queryKey: [...QK.dashboard, "banking"],
+    enabled: isSupabaseConfigured,
+    queryFn: () => rpc<BankingDashboard>("banking_dashboard"),
+  });
+}
+
+export function useLegalDashboard() {
+  return useQuery({
+    queryKey: [...QK.dashboard, "legal"],
+    enabled: isSupabaseConfigured,
+    queryFn: () => rpc<LegalDashboard>("legal_dashboard"),
+  });
+}
+
+export function useTechnicalDashboard() {
+  return useQuery({
+    queryKey: [...QK.dashboard, "technical"],
+    enabled: isSupabaseConfigured,
+    queryFn: () => rpc<TechnicalDashboard>("technical_dashboard"),
+  });
+}
+
+/** `application_deficiency_list(p_application_id)` — 0041 */
+export type DeficiencyList = {
+  application_id: string;
+  total: number;
+  open: number;
+  blocking: number;
+  by_type: Record<string, number>;
+  items: Array<{
+    id: string;
+    number: string;
+    type: string;
+    title: string;
+    description: string | null;
+    action: string | null;
+    severity: string;
+    blocking: boolean;
+    status: string;
+    due_at: string | null;
+    overdue: boolean;
+  }>;
+};
+
+export function useApplicationDeficiencies(applicationId: string | undefined) {
+  return useQuery({
+    queryKey: [...QK.deficiencies, applicationId],
+    enabled: isSupabaseConfigured && Boolean(applicationId),
+    queryFn: () =>
+      rpc<DeficiencyList>("application_deficiency_list", {
+        p_application_id: applicationId,
+      }),
+  });
+}

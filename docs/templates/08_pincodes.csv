@@ -1,0 +1,2 @@
+pincode,state_code,city_name,area_name,is_serviceable,is_high_risk,high_risk_reason
+#EXAMPLE,MP,Indore,Rajwada,TRUE,FALSE,

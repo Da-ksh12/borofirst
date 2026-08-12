@@ -1,0 +1,19 @@
+{
+  "name": "Borofirst — Loan Origination System",
+  "short_name": "Borofirst",
+  "description": "Enterprise loan origination platform for corporate DSA operations.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f8fa",
+  "theme_color": "#0b2545",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

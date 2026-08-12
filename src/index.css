@@ -1,0 +1,573 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BOROFIRST DESIGN SYSTEM
+   ───────────────────────────────────────────────────────────────────────────
+   Token layers, in order of precedence:
+
+     1. Primitive   raw values — never referenced by components
+     2. Semantic    what the value MEANS (--surface-raised, --status-success)
+     3. Component   shadcn contract (--background, --primary, …)
+
+   Components consume layers 2 and 3 only. That is what makes the theme
+   swappable: changing a primitive re-themes the app without touching a
+   component.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@theme inline {
+  --font-sans:
+    "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono:
+    "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+  --font-serif:
+    "Noto Serif", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  /* ── shadcn component contract ─────────────────────────────────────────── */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* ── Semantic surfaces ─────────────────────────────────────────────────── */
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-overlay: var(--surface-overlay);
+
+  /* ── Status ────────────────────────────────────────────────────────────── */
+  /* Six states, each with a solid, a tint and a border. Pages must never
+     hand-pick `bg-emerald-50 text-emerald-700` again — those do not adapt to
+     dark mode and drift apart across screens. */
+  --color-success: var(--status-success);
+  --color-success-fg: var(--status-success-fg);
+  --color-success-bg: var(--status-success-bg);
+  --color-success-border: var(--status-success-border);
+
+  --color-warning: var(--status-warning);
+  --color-warning-fg: var(--status-warning-fg);
+  --color-warning-bg: var(--status-warning-bg);
+  --color-warning-border: var(--status-warning-border);
+
+  --color-danger: var(--status-danger);
+  --color-danger-fg: var(--status-danger-fg);
+  --color-danger-bg: var(--status-danger-bg);
+  --color-danger-border: var(--status-danger-border);
+
+  --color-info: var(--status-info);
+  --color-info-fg: var(--status-info-fg);
+  --color-info-bg: var(--status-info-bg);
+  --color-info-border: var(--status-info-border);
+
+  --color-neutral: var(--status-neutral);
+  --color-neutral-fg: var(--status-neutral-fg);
+  --color-neutral-bg: var(--status-neutral-bg);
+  --color-neutral-border: var(--status-neutral-border);
+
+  --color-progress: var(--status-progress);
+  --color-progress-fg: var(--status-progress-fg);
+  --color-progress-bg: var(--status-progress-bg);
+  --color-progress-border: var(--status-progress-border);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   LIGHT THEME
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --radius: 0.75rem;
+
+  /* ── Brand primitives ──────────────────────────────────────────────────── */
+  --brand-navy: oklch(0.38 0.12 245);
+  --brand-green: oklch(0.54 0.15 155);
+
+  /* ── Core ──────────────────────────────────────────────────────────────── */
+  --background: oklch(0.975 0.005 220);
+  --foreground: oklch(0.18 0.03 240);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.03 240);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.03 240);
+  --primary: oklch(0.38 0.12 245);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.94 0.02 220);
+  --secondary-foreground: oklch(0.25 0.06 245);
+  --muted: oklch(0.94 0.01 220);
+  --muted-foreground: oklch(0.52 0.04 240);
+  --accent: oklch(0.54 0.15 155);
+  --accent-foreground: oklch(0.99 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.89 0.015 230);
+  --input: oklch(0.92 0.01 225);
+  --ring: oklch(0.38 0.12 245);
+
+  /* ── Surfaces ──────────────────────────────────────────────────────────── */
+  --surface: oklch(1 0 0);
+  --surface-raised: oklch(1 0 0);
+  --surface-sunken: oklch(0.965 0.006 220);
+  --surface-overlay: oklch(1 0 0 / 82%);
+
+  /* ── Status ────────────────────────────────────────────────────────────── */
+  --status-success: oklch(0.54 0.15 155);
+  --status-success-fg: oklch(0.38 0.11 155);
+  --status-success-bg: oklch(0.955 0.035 155);
+  --status-success-border: oklch(0.88 0.06 155);
+
+  --status-warning: oklch(0.72 0.16 75);
+  --status-warning-fg: oklch(0.48 0.12 68);
+  --status-warning-bg: oklch(0.965 0.045 85);
+  --status-warning-border: oklch(0.89 0.08 80);
+
+  --status-danger: oklch(0.58 0.21 27);
+  --status-danger-fg: oklch(0.47 0.19 27);
+  --status-danger-bg: oklch(0.962 0.028 25);
+  --status-danger-border: oklch(0.89 0.06 25);
+
+  --status-info: oklch(0.55 0.13 245);
+  --status-info-fg: oklch(0.40 0.12 245);
+  --status-info-bg: oklch(0.958 0.025 245);
+  --status-info-border: oklch(0.88 0.05 245);
+
+  --status-neutral: oklch(0.55 0.02 240);
+  --status-neutral-fg: oklch(0.42 0.025 240);
+  --status-neutral-bg: oklch(0.955 0.008 230);
+  --status-neutral-border: oklch(0.89 0.012 230);
+
+  --status-progress: oklch(0.55 0.16 285);
+  --status-progress-fg: oklch(0.42 0.15 285);
+  --status-progress-bg: oklch(0.958 0.03 285);
+  --status-progress-border: oklch(0.88 0.055 285);
+
+  /* ── Charts ────────────────────────────────────────────────────────────── */
+  /* Ordered for categorical use: adjacent pairs are distinguishable by both
+     hue and lightness, so they survive greyscale and the common CVD forms. */
+  --chart-1: oklch(0.38 0.12 245);
+  --chart-2: oklch(0.54 0.15 155);
+  --chart-3: oklch(0.68 0.13 220);
+  --chart-4: oklch(0.72 0.16 75);
+  --chart-5: oklch(0.55 0.16 285);
+  --chart-6: oklch(0.62 0.15 30);
+
+  /* ── Sidebar ───────────────────────────────────────────────────────────── */
+  --sidebar: oklch(0.18 0.06 245);
+  --sidebar-foreground: oklch(0.95 0.01 220);
+  --sidebar-primary: oklch(0.54 0.15 155);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.25 0.07 245);
+  --sidebar-accent-foreground: oklch(0.95 0.01 220);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.54 0.15 155);
+  --sidebar-gradient: linear-gradient(
+    175deg,
+    oklch(0.20 0.07 245),
+    oklch(0.15 0.065 252)
+  );
+
+  /* ── Elevation ─────────────────────────────────────────────────────────── */
+  /* Two-layer shadows: a tight contact shadow plus a diffuse ambient one.
+     A single blurred shadow reads as a smudge at these radii. */
+  --elevation-1:
+    0 1px 2px -1px oklch(0.18 0.03 240 / 0.06),
+    0 1px 3px 0 oklch(0.18 0.03 240 / 0.04);
+  --elevation-2:
+    0 1px 2px -1px oklch(0.18 0.03 240 / 0.08),
+    0 4px 12px -2px oklch(0.18 0.03 240 / 0.06);
+  --elevation-3:
+    0 2px 4px -2px oklch(0.18 0.03 240 / 0.09),
+    0 10px 24px -4px oklch(0.18 0.03 240 / 0.09);
+  --elevation-4:
+    0 4px 8px -4px oklch(0.18 0.03 240 / 0.10),
+    0 20px 44px -8px oklch(0.18 0.03 240 / 0.13);
+  --elevation-focus: 0 0 0 3px oklch(0.38 0.12 245 / 0.16);
+
+  /* ── Motion ────────────────────────────────────────────────────────────── */
+  /* Durations are deliberately short. Enterprise software is used all day;
+     an animation that delights once is an obstruction the four-hundredth
+     time. Nothing that blocks input exceeds 200ms. */
+  --duration-instant: 80ms;
+  --duration-fast: 140ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ── Layout ────────────────────────────────────────────────────────────── */
+  --header-height: 3.5rem;
+  --sidebar-width: 16rem;
+  --sidebar-width-collapsed: 4.5rem;
+  --content-max: 90rem;
+  --bottom-nav-height: 4rem;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   DARK THEME
+   ───────────────────────────────────────────────────────────────────────────
+   `@custom-variant dark` was declared before this phase but no `.dark` block
+   existed, so every `dark:` utility in the codebase was inert. This supplies
+   the missing half.
+
+   Surfaces lighten as they rise (raised > base > sunken), which is how depth
+   reads on a dark background — the light-mode instinct of "add a shadow"
+   does nothing there.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.dark {
+  --background: oklch(0.16 0.018 250);
+  --foreground: oklch(0.94 0.008 230);
+  --card: oklch(0.20 0.022 250);
+  --card-foreground: oklch(0.94 0.008 230);
+  --popover: oklch(0.22 0.024 250);
+  --popover-foreground: oklch(0.94 0.008 230);
+  --primary: oklch(0.66 0.14 245);
+  --primary-foreground: oklch(0.14 0.02 250);
+  --secondary: oklch(0.26 0.028 248);
+  --secondary-foreground: oklch(0.92 0.01 230);
+  --muted: oklch(0.25 0.024 248);
+  --muted-foreground: oklch(0.68 0.02 235);
+  --accent: oklch(0.66 0.16 155);
+  --accent-foreground: oklch(0.14 0.02 250);
+  --destructive: oklch(0.62 0.20 25);
+  --border: oklch(1 0 0 / 11%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.66 0.14 245);
+
+  --surface: oklch(0.20 0.022 250);
+  --surface-raised: oklch(0.235 0.025 250);
+  --surface-sunken: oklch(0.135 0.016 250);
+  --surface-overlay: oklch(0.20 0.022 250 / 86%);
+
+  --status-success: oklch(0.68 0.15 155);
+  --status-success-fg: oklch(0.80 0.13 155);
+  --status-success-bg: oklch(0.32 0.06 155 / 45%);
+  --status-success-border: oklch(0.50 0.10 155 / 55%);
+
+  --status-warning: oklch(0.78 0.15 80);
+  --status-warning-fg: oklch(0.86 0.12 85);
+  --status-warning-bg: oklch(0.36 0.06 75 / 45%);
+  --status-warning-border: oklch(0.55 0.10 78 / 55%);
+
+  --status-danger: oklch(0.66 0.19 27);
+  --status-danger-fg: oklch(0.80 0.14 27);
+  --status-danger-bg: oklch(0.34 0.08 27 / 45%);
+  --status-danger-border: oklch(0.52 0.13 27 / 55%);
+
+  --status-info: oklch(0.70 0.13 245);
+  --status-info-fg: oklch(0.82 0.10 245);
+  --status-info-bg: oklch(0.32 0.06 245 / 45%);
+  --status-info-border: oklch(0.50 0.10 245 / 55%);
+
+  --status-neutral: oklch(0.66 0.015 240);
+  --status-neutral-fg: oklch(0.78 0.012 235);
+  --status-neutral-bg: oklch(0.30 0.02 245 / 55%);
+  --status-neutral-border: oklch(0.46 0.02 240 / 55%);
+
+  --status-progress: oklch(0.70 0.15 285);
+  --status-progress-fg: oklch(0.82 0.12 285);
+  --status-progress-bg: oklch(0.33 0.07 285 / 45%);
+  --status-progress-border: oklch(0.52 0.12 285 / 55%);
+
+  --chart-1: oklch(0.66 0.14 245);
+  --chart-2: oklch(0.68 0.15 155);
+  --chart-3: oklch(0.75 0.11 220);
+  --chart-4: oklch(0.78 0.15 80);
+  --chart-5: oklch(0.70 0.15 285);
+  --chart-6: oklch(0.72 0.14 30);
+
+  --sidebar: oklch(0.135 0.02 250);
+  --sidebar-foreground: oklch(0.92 0.01 225);
+  --sidebar-primary: oklch(0.66 0.16 155);
+  --sidebar-primary-foreground: oklch(0.12 0.02 250);
+  --sidebar-accent: oklch(0.23 0.03 248);
+  --sidebar-accent-foreground: oklch(0.94 0.008 225);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.66 0.16 155);
+  --sidebar-gradient: linear-gradient(
+    175deg,
+    oklch(0.155 0.024 248),
+    oklch(0.115 0.02 254)
+  );
+
+  /* Shadows carry almost no weight on dark surfaces; depth comes from the
+     surface ramp above. These stay only to preserve edge definition. */
+  --elevation-1: 0 1px 2px 0 oklch(0 0 0 / 0.30);
+  --elevation-2: 0 2px 8px -2px oklch(0 0 0 / 0.40);
+  --elevation-3: 0 6px 20px -4px oklch(0 0 0 / 0.48);
+  --elevation-4: 0 12px 36px -8px oklch(0 0 0 / 0.56);
+  --elevation-focus: 0 0 0 3px oklch(0.66 0.14 245 / 0.28);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   BASE
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    /* Stops layout shifting sideways when a dialog locks the scrollbar. */
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* Prevents iOS Safari inflating text in landscape. */
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* ── Focus ───────────────────────────────────────────────────────────────
+     `:focus-visible` only, so a mouse click does not paint a ring, but every
+     keyboard user gets one. The 2px offset keeps it legible against the
+     element's own border. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  /* Headings default to tight tracking; enterprise density reads better. */
+  h1, h2, h3, h4 {
+    @apply tracking-tight;
+    text-wrap: balance;
+  }
+
+  p, li {
+    text-wrap: pretty;
+  }
+
+  /* Tabular figures everywhere a number is compared vertically. */
+  [data-numeric], .tabular {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   UTILITIES
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@layer utilities {
+  .elevation-1 { box-shadow: var(--elevation-1); }
+  .elevation-2 { box-shadow: var(--elevation-2); }
+  .elevation-3 { box-shadow: var(--elevation-3); }
+  .elevation-4 { box-shadow: var(--elevation-4); }
+
+  /* Subtle glass. Deliberately restrained: heavy blur on a data-dense table
+     costs real frames and hurts text contrast. Used for overlay chrome only. */
+  .glass {
+    background: var(--surface-overlay);
+    backdrop-filter: blur(12px) saturate(1.4);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  }
+
+  .sidebar-gradient { background: var(--sidebar-gradient); }
+
+  /* Content column used by every page shell. */
+  .content-container {
+    width: 100%;
+    max-width: var(--content-max);
+    margin-inline: auto;
+  }
+
+  /* Respects the notch and the home indicator on iOS. */
+  .safe-top    { padding-top: env(safe-area-inset-top); }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .safe-x {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  /* Minimum comfortable touch target (WCAG 2.2 Target Size, 24px floor;
+     44px is the platform convention and what we hold to). */
+  .touch-target {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+
+  /* Visible only to screen readers, until focused. */
+  .sr-only-focusable:not(:focus):not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+
+  /* Horizontal scroll container that never lets the page itself scroll. */
+  .scroll-x {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .animate-in-up {
+    animation: bf-in-up var(--duration-slow) var(--ease-out) both;
+  }
+  .animate-in-fade {
+    animation: bf-in-fade var(--duration-normal) var(--ease-out) both;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   KEYFRAMES
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@keyframes bf-in-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@keyframes bf-in-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Skeleton shimmer. A travelling highlight rather than a pulse — it reads as
+   "loading" instead of "broken/disabled". */
+@keyframes bf-shimmer {
+  from { background-position: 200% 0; }
+  to   { background-position: -200% 0; }
+}
+
+/* Live indicator for realtime-backed surfaces. */
+@keyframes bf-pulse-ring {
+  0%   { box-shadow: 0 0 0 0 var(--status-success); opacity: 0.7; }
+  70%  { box-shadow: 0 0 0 6px transparent; opacity: 0; }
+  100% { box-shadow: 0 0 0 0 transparent; opacity: 0; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   SCROLLBAR
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklch, var(--muted-foreground) 32%, transparent);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner { background: transparent; }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 32%, transparent)
+    transparent;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ACCESSIBILITY OVERRIDES
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Honour the OS setting. Motion is decoration here — every animation in this
+   app is removable without losing information, so all of it goes. Durations
+   drop to 0.01ms rather than 0 so `animationend`/`transitionend` still fire
+   and any code awaiting them does not hang. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  html { scroll-behavior: auto; }
+}
+
+/* Windows High Contrast / forced-colors. Backgrounds and shadows are dropped
+   by the OS, so borders must carry the structure instead. */
+@media (forced-colors: active) {
+  .elevation-1,
+  .elevation-2,
+  .elevation-3,
+  .elevation-4 {
+    box-shadow: none;
+    border: 1px solid CanvasText;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* Users who ask for more contrast get firmer borders and dimmer muted text
+   pulled back toward the foreground. */
+@media (prefers-contrast: more) {
+  :root {
+    --border: oklch(0.72 0.02 230);
+    --muted-foreground: oklch(0.38 0.04 240);
+  }
+  .dark {
+    --border: oklch(1 0 0 / 28%);
+    --muted-foreground: oklch(0.82 0.015 235);
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PRINT
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media print {
+  .no-print,
+  nav[data-sidebar],
+  [data-bottom-nav] {
+    display: none !important;
+  }
+  body { background: #fff; color: #000; }
+  .elevation-1, .elevation-2, .elevation-3, .elevation-4 { box-shadow: none; }
+}

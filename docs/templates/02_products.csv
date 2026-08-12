@@ -1,0 +1,2 @@
+category_code,code,name,description,min_amount,max_amount,min_tenure_months,max_tenure_months,requires_legal_review,requires_technical_review,requires_property,requires_insurance
+#EXAMPLE,HL-SAL,Home Loan - Salaried,For salaried applicants,500000,50000000,60,360,TRUE,TRUE,TRUE,TRUE

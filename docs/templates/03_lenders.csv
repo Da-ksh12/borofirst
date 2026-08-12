@@ -1,0 +1,2 @@
+code,name,legal_name,lender_type,website,login_portal_url,is_empanelled,empanelled_on,agreement_valid_till,default_payout_cycle_days
+#EXAMPLE,Example Bank,Example Bank Limited,bank,https://example.com,,TRUE,2026-01-01,2027-01-01,45
