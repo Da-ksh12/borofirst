@@ -13,6 +13,8 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { rpc } from "./client.ts";
+import { requireSupabase } from "@/supabase/client.ts";
+import { toAppError } from "@/lib/errors.ts";
 import { isSupabaseConfigured } from "@/lib/env.ts";
 import { QK } from "@/realtime/registry.ts";
 
@@ -337,5 +339,183 @@ export function useApplicationDeficiencies(applicationId: string | undefined) {
       rpc<DeficiencyList>("application_deficiency_list", {
         p_application_id: applicationId,
       }),
+  });
+}
+
+/**
+ * Individual disbursement tranches — no queue RPC covers this (the queues
+ * above are all application-level, one row per file; a disbursement is
+ * tranche-level, several rows per file for a part-disbursed loan). A direct
+ * table read, per client.ts's own "prefer an RPC when one exists" — none does.
+ * `disbursements_read` RLS (confirmed live in production; not present in this
+ * repo's migration history — production has policies this repo doesn't know
+ * about) already scopes rows via `can_access_case()` through the parent
+ * application, exactly like every queue RPC above.
+ */
+export type DisbursementRow = {
+  id: string;
+  application_id: string;
+  application_number: string;
+  customer_name: string;
+  lender_name: string | null;
+  tranche_number: number;
+  disbursement_type: string;
+  amount: number;
+  disbursed_on: string;
+  utr_reference: string | null;
+};
+
+type DisbursementQueryRow = {
+  id: string;
+  application_id: string;
+  tranche_number: number;
+  disbursement_type: string;
+  amount: number;
+  disbursed_on: string;
+  utr_reference: string | null;
+  applications: {
+    application_number: string;
+    customers: { first_name: string; last_name: string | null } | null;
+  } | null;
+  lenders: { name: string } | null;
+};
+
+export function useDisbursements(limit = 200) {
+  return useQuery({
+    queryKey: [...QK.bankingQueue, "disbursements", limit],
+    enabled: isSupabaseConfigured,
+    queryFn: async (): Promise<DisbursementRow[]> => {
+      const supabase = requireSupabase();
+      const { data, error } = await supabase
+        .from("disbursements")
+        .select(
+          "id,application_id,tranche_number,disbursement_type,amount,disbursed_on,utr_reference," +
+            "applications(application_number,customers(first_name,last_name)),lenders(name)",
+        )
+        .order("disbursed_on", { ascending: false })
+        .limit(limit);
+      if (error) throw toAppError(error);
+      const rows = (data ?? []) as unknown as DisbursementQueryRow[];
+      return rows.map((r) => ({
+        id: r.id,
+        application_id: r.application_id,
+        application_number: r.applications?.application_number ?? "—",
+        customer_name: r.applications?.customers
+          ? `${r.applications.customers.first_name} ${r.applications.customers.last_name ?? ""}`.trim()
+          : "—",
+        lender_name: r.lenders?.name ?? null,
+        tranche_number: r.tranche_number,
+        disbursement_type: r.disbursement_type,
+        amount: r.amount,
+        disbursed_on: r.disbursed_on,
+        utr_reference: r.utr_reference,
+      }));
+    },
+  });
+}
+
+// ── Reports ──────────────────────────────────────────────────────────────────
+// Four of the thirteen report functions from Phases 09/10 — the department
+// ones. The financial four live in data/finance.ts.
+
+/** `report_credit(p_from, p_to)` — 0036 */
+export type CreditReportRow = {
+  application_number: string;
+  customer_name: string;
+  product_name: string;
+  requested_amount: number | null;
+  eligible_amount: number | null;
+  foir_percent: number | null;
+  ltv_percent: number | null;
+  risk_grade: string | null;
+  decision: string | null;
+  approval_status: string | null;
+  assessed_by: string | null;
+  assessed_at: string | null;
+  turnaround_hours: number | null;
+};
+
+export function useCreditReport(from?: string, to?: string) {
+  return useQuery({
+    queryKey: [...QK.reports, "credit", from ?? null, to ?? null],
+    enabled: isSupabaseConfigured,
+    queryFn: () =>
+      rpc<CreditReportRow[]>("report_credit", {
+        ...(from ? { p_from: from } : {}),
+        ...(to ? { p_to: to } : {}),
+      }),
+  });
+}
+
+/** `report_bank_submissions(p_from, p_to)` — 0036 */
+export type BankSubmissionReportRow = {
+  application_number: string;
+  customer_name: string;
+  lender_name: string;
+  login_reference: string | null;
+  logged_in_at: string | null;
+  bank_status: string | null;
+  target_sanction_at: string | null;
+  is_overdue: boolean | null;
+  sanctioned_amount: number | null;
+  sanctioned_on: string | null;
+  days_to_sanction: number | null;
+  query_count: number | null;
+};
+
+export function useBankSubmissionReport(from?: string, to?: string) {
+  return useQuery({
+    queryKey: [...QK.reports, "bank-submissions", from ?? null, to ?? null],
+    enabled: isSupabaseConfigured,
+    queryFn: () =>
+      rpc<BankSubmissionReportRow[]>("report_bank_submissions", {
+        ...(from ? { p_from: from } : {}),
+        ...(to ? { p_to: to } : {}),
+      }),
+  });
+}
+
+/** `report_employee_productivity(p_from, p_to)` — 0036. Credit/Banking/Operations only. */
+export type ProductivityReportRow = {
+  employee_code: string;
+  employee_name: string;
+  department_name: string | null;
+  credit_assessed: number;
+  credit_approved: number;
+  credit_rejected: number;
+  bank_logins: number;
+  sanctions_received: number;
+  queries_resolved: number;
+  avg_credit_tat_hours: number | null;
+};
+
+export function useProductivityReport(from?: string, to?: string) {
+  return useQuery({
+    queryKey: [...QK.reports, "productivity", from ?? null, to ?? null],
+    enabled: isSupabaseConfigured,
+    queryFn: () =>
+      rpc<ProductivityReportRow[]>("report_employee_productivity", {
+        ...(from ? { p_from: from } : {}),
+        ...(to ? { p_to: to } : {}),
+      }),
+  });
+}
+
+/** `report_pending_applications()` — 0036. No date range; it's a live snapshot. */
+export type PendingApplicationsReportRow = {
+  department_name: string;
+  stage: string;
+  application_count: number;
+  oldest_days: number | null;
+  avg_days: number | null;
+  overdue_count: number;
+  total_amount: number | null;
+};
+
+export function usePendingApplicationsReport() {
+  return useQuery({
+    queryKey: [...QK.reports, "pending-applications"],
+    enabled: isSupabaseConfigured,
+    queryFn: () => rpc<PendingApplicationsReportRow[]>("report_pending_applications"),
   });
 }

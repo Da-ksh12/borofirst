@@ -16,7 +16,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireSupabase } from "@/supabase/client.ts";
 import { toAppError } from "@/lib/errors.ts";
-import { isSupabaseConfigured } from "@/lib/env.ts";
+import { isSupabaseConfigured, env } from "@/lib/env.ts";
 import { QK } from "@/realtime/registry.ts";
 
 export type AppUser = {
@@ -30,6 +30,8 @@ export type AppUser = {
   created_at: string;
   roles: string[];
   department: string | null;
+  department_id: string | null;
+  reporting_manager_id: string | null;
 };
 
 /** Row shape returned by the nested select below. */
@@ -43,17 +45,28 @@ type UserRow = {
   last_login_at: string | null;
   created_at: string;
   user_roles: Array<{ roles: { code: string } | null }> | null;
-  employees: Array<{ departments: { name: string } | null }> | null;
+  employees: Array<{
+    department_id: string | null;
+    reporting_manager_id: string | null;
+    departments: { name: string } | null;
+  }> | null;
 };
 
 /**
  * One request with embedded resources rather than N+1 lookups.
- * PostgREST resolves the joins through the declared foreign keys.
+ * PostgREST resolves the joins through the declared foreign keys — and here
+ * it cannot guess which one: `employees` has three FKs to `users` (user_id,
+ * created_by, updated_by), `user_roles` has two to `users` (user_id,
+ * assigned_by), and `employees` has two to `departments` (department_id,
+ * plus departments.head_employee_id pointing back). Every embed below is
+ * qualified with the exact FK PostgREST's own error names — confirmed live
+ * against production (this query returned 300 Multiple Choices for every
+ * caller, always, before this fix; see docs/RUNTIME_APPLICATION_AUDIT.md RC-1).
  */
 const USER_SELECT = `
   id, full_name, email, phone, status, principal_type, last_login_at, created_at,
-  user_roles!inner ( roles ( code ) ),
-  employees ( departments ( name ) )
+  user_roles!user_roles_user_id_fkey!inner ( roles ( code ) ),
+  employees!employees_user_id_fkey ( department_id, reporting_manager_id, departments!employees_department_id_fkey ( name ) )
 `;
 
 function mapUser(row: UserRow): AppUser {
@@ -70,6 +83,8 @@ function mapUser(row: UserRow): AppUser {
       .map((ur) => ur.roles?.code)
       .filter((c): c is string => Boolean(c)),
     department: row.employees?.[0]?.departments?.name ?? null,
+    department_id: row.employees?.[0]?.department_id ?? null,
+    reporting_manager_id: row.employees?.[0]?.reporting_manager_id ?? null,
   };
 }
 
@@ -105,7 +120,7 @@ export function useUserStats() {
       const supabase = requireSupabase();
       const { data, error } = await supabase
         .from("users")
-        .select("status, principal_type, user_roles ( roles ( code ) )")
+        .select("status, principal_type, user_roles!user_roles_user_id_fkey ( roles ( code ) )")
         .is("deleted_at", null);
       if (error) throw toAppError(error);
 
@@ -151,7 +166,9 @@ export function useManagers() {
       const supabase = requireSupabase();
       const { data, error } = await supabase
         .from("employees")
-        .select("id, users!inner(full_name), departments(name)")
+        .select(
+          "id, users!employees_user_id_fkey!inner(full_name), departments!employees_department_id_fkey(name)",
+        )
         .is("deleted_at", null)
         .order("id");
       if (error) throw toAppError(error);
@@ -164,6 +181,61 @@ export function useManagers() {
         id: e.id,
         name: e.users?.full_name ?? "Unknown",
         department: e.departments?.name ?? null,
+      }));
+    },
+  });
+}
+
+/**
+ * The caller's team roster — `employees_read` RLS (0021) already scopes rows
+ * to "my direct and indirect reports" for a team-level role via
+ * `auth_team_scope()`, so a plain unfiltered select returns exactly "my team"
+ * with no client-side ownership filter needed. No prior UI queried this table
+ * this way. See docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
+ */
+export type TeamMember = {
+  id: string;
+  name: string;
+  email: string | null;
+  status: string;
+  department: string | null;
+  designation: string | null;
+  joined_on: string;
+};
+
+export function useMyTeam() {
+  return useQuery({
+    queryKey: [...QK.employees, "my-team"],
+    enabled: isSupabaseConfigured,
+    queryFn: async (): Promise<TeamMember[]> => {
+      const supabase = requireSupabase();
+      const { data, error } = await supabase
+        .from("employees")
+        .select(
+          "id, status, joined_on, " +
+            "users!employees_user_id_fkey!inner(full_name,email), " +
+            "departments!employees_department_id_fkey(name), " +
+            "designations!employees_designation_id_fkey(name)",
+        )
+        .is("deleted_at", null)
+        .order("joined_on", { ascending: false });
+      if (error) throw toAppError(error);
+
+      return ((data ?? []) as unknown as Array<{
+        id: string;
+        status: string;
+        joined_on: string;
+        users: { full_name: string; email: string | null } | null;
+        departments: { name: string } | null;
+        designations: { name: string } | null;
+      }>).map((e) => ({
+        id: e.id,
+        name: e.users?.full_name ?? "Unknown",
+        email: e.users?.email ?? null,
+        status: e.status,
+        department: e.departments?.name ?? null,
+        designation: e.designations?.name ?? null,
+        joined_on: e.joined_on,
       }));
     },
   });
@@ -218,6 +290,8 @@ export function useUpdateUserDetails() {
       full_name?: string;
       phone?: string;
       roleCode?: string;
+      departmentId?: string;
+      reportingManagerEmployeeId?: string | null;
     }) => {
       const supabase = requireSupabase();
 
@@ -228,6 +302,24 @@ export function useUpdateUserDetails() {
       if (Object.keys(patch).length > 0) {
         const { error } = await supabase.from("users").update(patch).eq("id", input.userId);
         if (error) throw toAppError(error);
+      }
+
+      // Department and reporting manager live on `employees`, not `users` —
+      // only touch that table when this user actually has an employee row
+      // (a partner/customer wouldn't). The reporting-manager closure table
+      // is rebuilt by a DB trigger (0019) on this update; nothing to
+      // replicate client-side.
+      if (input.departmentId !== undefined || input.reportingManagerEmployeeId !== undefined) {
+        const employeePatch: Record<string, unknown> = {};
+        if (input.departmentId !== undefined) employeePatch.department_id = input.departmentId;
+        if (input.reportingManagerEmployeeId !== undefined) {
+          employeePatch.reporting_manager_id = input.reportingManagerEmployeeId;
+        }
+        const { error: empError } = await supabase
+          .from("employees")
+          .update(employeePatch)
+          .eq("user_id", input.userId);
+        if (empError) throw toAppError(empError);
       }
 
       if (input.roleCode) {
@@ -274,15 +366,26 @@ export function useSetUserStatus() {
   });
 }
 
+/**
+ * Exactly `admin-create-user`'s `CreateUserBody` (supabase/functions/
+ * admin-create-user/index.ts) — camelCase, and `roleCode`/`departmentCode`/
+ * `designationCode`/`orgUnitCode`/`employeeCode` are all required there, not
+ * optional. The previous shape here (`full_name`, `role_codes: string[]`,
+ * no designation/org unit/employee code at all) could never have matched:
+ * confirmed live by calling the deployed function directly with each shape
+ * — the old one 400s on the function's own field-presence check before it
+ * even reaches role/department resolution.
+ */
 export type CreateUserInput = {
   email: string;
-  full_name: string;
+  fullName: string;
   phone?: string;
-  principal_type: "employee" | "partner" | "customer";
-  role_codes: string[];
-  department_code?: string;
-  org_unit_code?: string;
-  reporting_manager_id?: string;
+  roleCode: string;
+  departmentCode: string;
+  designationCode: string;
+  orgUnitCode: string;
+  employeeCode: string;
+  reportingManagerEmployeeId?: string;
 };
 
 /**
@@ -291,17 +394,51 @@ export type CreateUserInput = {
  * Goes through the `admin-create-user` Edge Function because minting an Auth
  * identity needs the service-role key. That key bypasses RLS entirely, so it
  * lives only in the function's environment — never in the browser bundle.
+ *
+ * ── Plain `fetch()`, not `supabase.functions.invoke()` ──────────────────────
+ * Confirmed live: `functions.invoke()` fails in every real browser with
+ *   "Request header field x-application-name is not allowed by
+ *    Access-Control-Allow-Headers in preflight response"
+ * The deployed function's CORS policy (`supabase/functions/_shared/cors.ts`)
+ * allows exactly `authorization, x-client-info, apikey, content-type` — an
+ * allow-list written before the installed supabase-js version started
+ * attaching `x-application-name` to every Functions call, which the browser's
+ * own CORS preflight then rejects before the request is ever sent. Fixing
+ * the allow-list needs a function redeploy this environment cannot do (the
+ * linked Supabase CLI session has no access to this project). Calling the
+ * function directly, with only the headers CORS already permits, avoids the
+ * SDK's extra header entirely and needs no deployment.
  */
 export function useCreateUser() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateUserInput) => {
       const supabase = requireSupabase();
-      const { data, error } = await supabase.functions.invoke("admin-create-user", {
-        body: input,
+      const { data: session } = await supabase.auth.getSession();
+      const token = session.session?.access_token;
+      if (!token) throw toAppError(new Error("Not signed in"));
+
+      const res = await fetch(`${env.VITE_SUPABASE_URL}/functions/v1/admin-create-user`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          apikey: env.VITE_SUPABASE_ANON_KEY!,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(input),
       });
-      if (error) throw toAppError(error);
-      return data as { user_id: string };
+
+      const body = (await res.json().catch(() => null)) as
+        | { userId: string; email: string; status: string }
+        | { error?: { message?: string } }
+        | null;
+
+      if (!res.ok) {
+        const message =
+          (body && "error" in body && body.error?.message) || `Request failed (${res.status})`;
+        throw toAppError(new Error(message));
+      }
+      return body as { userId: string; email: string; status: string };
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: QK.employees });

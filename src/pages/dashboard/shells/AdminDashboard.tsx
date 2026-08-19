@@ -9,12 +9,14 @@ import { notify } from "@/lib/toast.ts";
 import { useUserStats } from "@/data/users.ts";
 import { useFinanceDashboard } from "@/data/finance.ts";
 import { formatNumber, formatCurrencyCompact } from "@/data/client.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 // BUG-06: values are read from live sources now. "Transactions" and "Open
 // Tickets" have no function that means what the label says, so they keep the
 // honest "No data yet" state rather than a fabricated figure.
 
 export default function AdminDashboard() {
+  useRealtime("dashboard");
   const userStats = useUserStats();
   const finance = useFinanceDashboard();
 

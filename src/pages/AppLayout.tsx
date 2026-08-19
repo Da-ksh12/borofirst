@@ -26,6 +26,7 @@ import { SignInButton } from "@/components/ui/signin.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { BorofirstLogo } from "@/components/BorofirstLogo.tsx";
 import { useIam } from "@/hooks/use-iam.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 const COLLAPSED_KEY = "bf_sidebar_collapsed";
 
@@ -41,6 +42,15 @@ function AppShellInner() {
 
   // One RPC already loaded identity, department, roles and permissions.
   const { context } = useIam();
+
+  // `useRealtime("global")` (notifications/tasks/assignments) was defined
+  // in the realtime registry but never actually mounted anywhere in the
+  // app — the bell badge and task counts were never live despite the
+  // infrastructure existing. This is the one place guaranteed to stay
+  // mounted for the whole authenticated session, matching the registry's
+  // own comment ("notifications is global because the bell is always
+  // mounted").
+  useRealtime("global");
 
   const handleToggleCollapse = () => {
     setCollapsed((prev) => {

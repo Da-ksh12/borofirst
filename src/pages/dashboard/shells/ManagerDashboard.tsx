@@ -9,6 +9,7 @@ import { notify } from "@/lib/toast.ts";
 import { useLeadStats } from "@/data/leads.ts";
 import { useUserStats } from "@/data/users.ts";
 import { formatNumber, formatPercent } from "@/data/client.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 // BUG-06: wired to live lead and team counts.
 //
@@ -18,6 +19,7 @@ import { formatNumber, formatPercent } from "@/data/client.ts";
 // failure the business has not had.
 
 export default function ManagerDashboard() {
+  useRealtime("dashboard");
   const leadStats = useLeadStats();
   const userStats = useUserStats();
 

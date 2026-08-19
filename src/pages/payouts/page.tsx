@@ -5,11 +5,13 @@
  * pagination instead of `usePaginatedQuery`, semantic status tones instead of
  * hardcoded `oklch(…)`, and the tax breakdown split out.
  *
- * One behavioural note: the Convex status vocabulary was
- * `pending | processing | completed | failed | cancelled`. The Postgres
- * `payout_status` enum uses `paid` rather than `completed`, so the "Paid" tab
- * filters on `paid`. Anything still written as `completed` would not match —
- * worth checking if legacy rows are ever imported.
+ * `payout_status`'s real 8 values (confirmed against
+ * `0001_extensions_and_enums.sql:296` and live against production — see
+ * docs/RUNTIME_APPLICATION_AUDIT.md RC-3): `draft, pending_approval, approved,
+ * processing, completed, failed, cancelled, on_hold`. A prior version of this
+ * page used an invented `pending | paid` vocabulary that does not exist in
+ * the enum — `status=eq.paid` 400s (`22P02 invalid input value for enum
+ * payout_status: "paid"`), reproduced live before this fix.
  *
  * Phase 10 owns the payout engine: batching, the approval ladder, bank-file
  * generation and UTR reconciliation.
@@ -37,9 +39,9 @@ import { toAppError } from "@/lib/errors.ts";
 
 const SCOPES = [
   { id: "All", label: "All" },
-  { id: "pending", label: "Pending" },
+  { id: "pending_approval", label: "Pending" },
   { id: "approved", label: "Approved" },
-  { id: "paid", label: "Paid" },
+  { id: "completed", label: "Paid" },
   { id: "failed", label: "Failed" },
 ];
 
@@ -48,7 +50,7 @@ function RowActions({ row }: { row: Payout }) {
   const { context } = useIam();
 
   const canApprove = context?.permissions.has("payouts.approve") ?? false;
-  if (!canApprove || (row.status !== "pending" && row.status !== "approved")) {
+  if (!canApprove || (row.status !== "pending_approval" && row.status !== "approved")) {
     return null;
   }
 
@@ -67,8 +69,8 @@ function RowActions({ row }: { row: Payout }) {
       <Button
         size="icon"
         variant="ghost"
-        aria-label={row.status === "pending" ? "Approve" : "Mark paid"}
-        onClick={() => set(row.status === "pending" ? "approved" : "paid")}
+        aria-label={row.status === "pending_approval" ? "Approve" : "Mark paid"}
+        onClick={() => set(row.status === "pending_approval" ? "approved" : "completed")}
       >
         <Check className="size-4 text-success" />
       </Button>

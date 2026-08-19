@@ -113,13 +113,13 @@ export function usePayoutStats() {
 
       return {
         total: rows.length,
-        pending: rows.filter((r) => r.status === "pending").length,
+        pending: rows.filter((r) => r.status === "pending_approval").length,
         approved: rows.filter((r) => r.status === "approved").length,
-        paid: rows.filter((r) => r.status === "paid").length,
+        paid: rows.filter((r) => r.status === "completed").length,
         failed: rows.filter((r) => r.status === "failed").length,
         netAmount: rows.reduce((a, r) => a + (r.net_amount ?? 0), 0),
-        pendingAmount: sumWhere((s) => s === "pending" || s === "approved"),
-        paidAmount: sumWhere((s) => s === "paid"),
+        pendingAmount: sumWhere((s) => s === "pending_approval" || s === "approved"),
+        paidAmount: sumWhere((s) => s === "completed"),
       };
     },
   });
@@ -143,7 +143,7 @@ export function useUpdatePayoutStatus() {
       const patch: Record<string, unknown> = { status };
 
       if (status === "approved") patch.approved_at = new Date().toISOString();
-      if (status === "paid") {
+      if (status === "completed") {
         patch.paid_on = new Date().toISOString().slice(0, 10);
         if (utr) patch.utr_reference = utr;
       }

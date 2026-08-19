@@ -11,6 +11,7 @@ import { useTaskStats, useDocsSubmittedToday } from "@/data/tasks.ts";
 import { formatNumber } from "@/data/client.ts";
 import { useAuthContext } from "@/hooks/use-iam.ts";
 import { motion } from "motion/react";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 // BUG-06: "Assigned Leads" reads the live lead count, already scoped to this
 // employee by RLS — no client-side filtering, and no way to widen it.
@@ -31,6 +32,7 @@ const QUICK_LINKS = [
 ];
 
 export default function EmployeeDashboard() {
+  useRealtime("dashboard");
   const context = useAuthContext();
   const leadStats = useLeadStats();
   const taskStats = useTaskStats(context?.employee?.id);

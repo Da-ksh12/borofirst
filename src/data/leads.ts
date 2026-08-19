@@ -222,6 +222,7 @@ export type OnboardingLead = {
   phone: string;
   email?: string | null;
   pincode?: string | null;
+  state_id?: string | null;
   requested_amount?: number | null;
   property_location?: string | null;
   pan?: string | null;

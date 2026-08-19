@@ -13,6 +13,7 @@ import LeadStatusBadge from "@/components/ui/lead-status-badge.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 const PORTAL_LINKS = [
   { label: "My Applications", href: "/my-applications",    icon: Layers,    color: "oklch(0.42 0.18 245)" },
@@ -28,6 +29,7 @@ const PORTAL_LINKS = [
 // one place this mapping lives now.
 
 export default function CustomerDashboard() {
+  useRealtime("leads");
   const navigate = useNavigate();
   // RLS scopes `leads` to the caller, so this returns only their own.
   const { data: leads } = useLeads();

@@ -3,8 +3,12 @@
  * KPI cards, chart placeholders, table placeholders, filter bars, quick action lists
  */
 import { motion } from "motion/react";
+import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils.ts";
-import { ArrowUpRight, ArrowDownRight, ChevronDown, type LucideIcon, InboxIcon } from "lucide-react";
+import {
+  ArrowUpRight, ArrowDownRight, ArrowRight, ChevronDown, CheckCircle2,
+  type LucideIcon, InboxIcon,
+} from "lucide-react";
 
 // ── KPI Card ─────────────────────────────────────────────────────────────────
 
@@ -430,6 +434,95 @@ export function OperationalPanel({
         <p className="text-sm font-semibold text-foreground mb-1">{message}</p>
         {detail && <p className="text-xs text-muted-foreground max-w-[200px] leading-relaxed">{detail}</p>}
       </div>
+    </motion.div>
+  );
+}
+
+// ── Attention Panel (real, actionable counts — not an empty state) ──────────
+
+export type AttentionItem = {
+  label: string;
+  count: number;
+  href: string;
+  icon: LucideIcon;
+  iconColor?: string;
+};
+
+type AttentionPanelProps = {
+  title: string;
+  subtitle?: string;
+  items: AttentionItem[];
+  isLoading?: boolean;
+  delay?: number;
+};
+
+/** Only items with a count > 0 render — a zero-count row is not "attention",
+ *  it is noise. `isLoading` shows skeleton rows rather than a misleading 0. */
+export function AttentionPanel({ title, subtitle, items, isLoading, delay = 0 }: AttentionPanelProps) {
+  const total = items.reduce((a, i) => a + i.count, 0);
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, delay }}
+      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"
+    >
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <p className="text-sm font-bold text-slate-800">{title}</p>
+          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+        </div>
+        {!isLoading && total > 0 && (
+          <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-700">
+            {total} to review
+          </span>
+        )}
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-2">
+          {items.map((item) => (
+            <div key={item.label} className="h-12 rounded-xl bg-secondary animate-pulse" />
+          ))}
+        </div>
+      ) : total === 0 ? (
+        <div className="flex flex-col items-center py-8 text-center">
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center mb-3"
+            style={{ background: "oklch(0.54 0.15 155 / 10%)" }}
+          >
+            <CheckCircle2 className="w-5 h-5" style={{ color: "oklch(0.42 0.15 155)" }} />
+          </div>
+          <p className="text-sm font-semibold text-foreground mb-1">All caught up</p>
+          <p className="text-xs text-muted-foreground">Nothing needs your attention right now.</p>
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {items
+            .filter((item) => item.count > 0)
+            .map((item) => (
+              <Link
+                key={item.label}
+                to={item.href}
+                className="flex items-center justify-between gap-3 p-3 rounded-xl hover:bg-secondary/70 transition-all cursor-pointer group"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                    style={{ background: item.iconColor ? `${item.iconColor}18` : "oklch(0.55 0.18 30 / 10%)" }}
+                  >
+                    <item.icon className="w-4 h-4" style={{ color: item.iconColor ?? "oklch(0.55 0.18 30)" }} />
+                  </div>
+                  <p className="text-sm font-medium text-foreground truncate">{item.label}</p>
+                </div>
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <span className="text-sm font-bold text-foreground">{item.count}</span>
+                  <ArrowRight className="w-3.5 h-3.5 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </Link>
+            ))}
+        </div>
+      )}
     </motion.div>
   );
 }

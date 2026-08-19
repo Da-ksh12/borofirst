@@ -128,13 +128,13 @@ export function useCommissionStats() {
 
       return {
         total: rows.length,
-        pending: rows.filter((r) => r.status === "pending").length,
+        pending: rows.filter((r) => r.status === "pending_approval").length,
         approved: rows.filter((r) => r.status === "approved").length,
         paid: rows.filter((r) => r.status === "paid").length,
         grossAmount: sum((r) => r.gross_amount),
         netAmount: sum((r) => r.net_amount),
         pendingAmount: rows
-          .filter((r) => r.status === "pending")
+          .filter((r) => r.status === "pending_approval")
           .reduce((a, r) => a + (r.net_amount ?? 0), 0),
       };
     },

@@ -38,6 +38,7 @@ export const QK = {
   assignments: ["assignments"] as const,
   queries: ["queries"] as const,
   deficiencies: ["deficiencies"] as const,
+  roles: ["roles"] as const,
   creditQueue: ["queue", "credit"] as const,
   bankingQueue: ["queue", "banking"] as const,
   legalQueue: ["queue", "legal"] as const,
@@ -48,6 +49,7 @@ export const QK = {
   dashboard: ["dashboard"] as const,
   reports: ["reports"] as const,
   search: ["search"] as const,
+  products: ["products"] as const,
 } as const;
 
 type QueryKey = readonly unknown[];
@@ -76,6 +78,14 @@ export const TABLE_QUERY_MAP: Record<string, QueryKey[]> = {
   customers: [QK.customers, QK.search, QK.dashboard],
   partners: [QK.partners, QK.search, QK.dashboard],
   employees: [QK.employees, QK.search],
+
+  // ── Users & RBAC — added 0059 (the tables themselves were only added to
+  // the realtime publication then; the app never subscribed to them before) ──
+  users: [QK.employees, QK.dashboard],
+  roles: [QK.roles],
+  permissions: [QK.roles],
+  role_permissions: [QK.roles],
+  user_roles: [QK.employees, QK.roles],
 
   // ── Departments ───────────────────────────────────────────────────────────
   credit_assessments: [QK.creditQueue, QK.applications, QK.dashboard, QK.reports],
@@ -114,6 +124,10 @@ export const TABLE_QUERY_MAP: Record<string, QueryKey[]> = {
   comments: [QK.comments],
   workflow_instances: [QK.applications, QK.dashboard],
   workflow_history: [QK.applications, QK.timeline],
+
+  // ── Product catalogue — added for the real /products page (RC-2) ─────────
+  product_categories: [QK.products],
+  products: [QK.products],
 };
 
 /** Every table this app subscribes to. */
@@ -136,7 +150,10 @@ export const AREA_TABLES = {
   dashboard: [
     "applications", "leads", "tasks", "assignments",
     "credit_assessments", "sanctions", "disbursements",
+    "users", "partners",
   ],
+  users: ["users", "employees", "roles", "user_roles"],
+  roles: ["roles", "role_permissions", "user_roles"],
   leads: ["leads", "customers"],
   applications: [
     "applications", "application_stage_history", "workflow_instances",
@@ -163,6 +180,7 @@ export const AREA_TABLES = {
   timeline: ["timeline_entries", "workflow_history", "comments"],
   partners: ["partners"],
   customers: ["customers", "applications"],
+  products: ["product_categories", "products"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type RealtimeArea = keyof typeof AREA_TABLES;

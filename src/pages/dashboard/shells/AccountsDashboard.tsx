@@ -3,6 +3,7 @@ import { useCommissions, useCommissionStats, useUpdateCommissionStatus } from "@
 import { usePayouts, usePayoutStats, useUpdatePayoutStatus } from "@/data/payouts.ts";
 import { useAccountsDashboard } from "@/data/finance.ts";
 import { Authenticated } from "@/providers/auth-gates.tsx";
+import { useRealtime } from "@/realtime/hooks.ts";
 import { Link } from "react-router-dom";
 import {
   BookOpen, Wallet, ArrowLeftRight, CheckCircle, Download, Plus,
@@ -27,22 +28,34 @@ function fmt(amount: number) {
 
 // ── Payout queue section ──────────────────────────────────────────────────────
 
-const PAYOUT_STATUS_CONFIG = {
-  pending:    { label: "Pending",    bg: "oklch(0.96 0.02 50)",  color: "oklch(0.58 0.16 50)",  icon: Clock          },
-  processing: { label: "Processing", bg: "oklch(0.96 0.02 245)", color: "oklch(0.38 0.12 245)", icon: AlertTriangle   },
-  completed:  { label: "Paid",       bg: "oklch(0.96 0.04 155)", color: "oklch(0.54 0.15 155)", icon: CheckCircle     },
-  failed:     { label: "Failed",     bg: "oklch(0.96 0.03 20)",  color: "oklch(0.55 0.18 25)",  icon: XCircle         },
-  cancelled:  { label: "Cancelled",  bg: "oklch(0.94 0.01 230)", color: "oklch(0.55 0.04 230)", icon: XCircle         },
+// This widget styles with inline oklch values (`style={{}}`), not Tailwind
+// classes, so it keeps its own color map rather than the shared
+// `payoutStatusConfig()` in lib/payout-status.ts (which returns class-name
+// strings for the pages that use `className`) — the two must still agree on
+// the real enum values, which is the part that was actually wrong here: this
+// map used to be keyed by `pending`/`paid`, not the real
+// `pending_approval`/`completed`, so "Process" never appeared for a
+// genuinely pending_approval payout — the equality check could never match.
+// See RC-3, docs/RUNTIME_APPLICATION_AUDIT.md.
+const PAYOUT_STATUS_STYLE = {
+  draft:             { label: "Draft",            bg: "oklch(0.94 0.01 230)", color: "oklch(0.55 0.04 230)", icon: Clock          },
+  pending_approval:  { label: "Pending",           bg: "oklch(0.96 0.02 50)",  color: "oklch(0.58 0.16 50)",  icon: Clock          },
+  approved:          { label: "Approved",          bg: "oklch(0.96 0.02 265)", color: "oklch(0.45 0.14 265)", icon: CheckCircle    },
+  processing:        { label: "Processing",        bg: "oklch(0.96 0.02 245)", color: "oklch(0.38 0.12 245)", icon: AlertTriangle  },
+  on_hold:           { label: "On Hold",           bg: "oklch(0.96 0.03 65)",  color: "oklch(0.58 0.14 65)",  icon: AlertTriangle  },
+  completed:         { label: "Paid",              bg: "oklch(0.96 0.04 155)", color: "oklch(0.54 0.15 155)", icon: CheckCircle    },
+  failed:            { label: "Failed",            bg: "oklch(0.96 0.03 20)",  color: "oklch(0.55 0.18 25)",  icon: XCircle        },
+  cancelled:         { label: "Cancelled",         bg: "oklch(0.94 0.01 230)", color: "oklch(0.55 0.04 230)", icon: XCircle        },
 } as const;
 
-type PayStatus = keyof typeof PAYOUT_STATUS_CONFIG;
+type PayStatus = keyof typeof PAYOUT_STATUS_STYLE;
 
 function PayoutQueueRow({ payout }: { payout: { _id: string; reference?: string; recipientName: string; recipientRole: string; amount: number; netAmount?: number; fee?: number; status: string; processedAt?: string; scheduledAt?: string } }) {
   const updateStatus = useUpdatePayoutStatus();
   const [loading, setLoading] = useState<string | null>(null);
-  const sc = PAYOUT_STATUS_CONFIG[payout.status as PayStatus] ?? PAYOUT_STATUS_CONFIG.pending;
+  const sc = PAYOUT_STATUS_STYLE[payout.status as PayStatus] ?? PAYOUT_STATUS_STYLE.pending_approval;
 
-  const doUpdate = async (status: "pending" | "processing" | "completed" | "failed" | "cancelled") => {
+  const doUpdate = async (status: "pending_approval" | "processing" | "completed" | "failed" | "cancelled") => {
     setLoading(status);
     try {
       await updateStatus.mutateAsync({ id: payout._id, status });
@@ -77,7 +90,7 @@ function PayoutQueueRow({ payout }: { payout: { _id: string; reference?: string;
           <sc.icon className="w-3 h-3" style={{ color: sc.color }} />
           <span className="text-[11px] font-semibold" style={{ color: sc.color }}>{sc.label}</span>
         </div>
-        {payout.status === "pending" && (
+        {payout.status === "pending_approval" && (
           <button onClick={() => doUpdate("processing")} disabled={loading !== null}
             className="text-[11px] font-semibold px-2 py-1 rounded-lg text-white disabled:opacity-50 cursor-pointer hover:-translate-y-0.5 transition-all"
             style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))" }}>
@@ -127,7 +140,7 @@ function CommissionQueueRow({ commission }: { commission: { _id: string; earnerN
       </div>
       <div className="flex items-center gap-3 flex-shrink-0">
         <p className="text-sm font-bold" style={{ color: "oklch(0.65 0.14 65)" }}>{fmt(commission.amount)}</p>
-        {commission.status === "pending" && (
+        {commission.status === "pending_approval" && (
           <button onClick={() => doUpdate("approved")} disabled={loading !== null}
             className="text-[11px] font-semibold px-2 py-1 rounded-lg text-white disabled:opacity-50 cursor-pointer hover:-translate-y-0.5 transition-all"
             style={{ background: "linear-gradient(135deg, oklch(0.54 0.15 155), oklch(0.44 0.14 175))" }}>
@@ -146,7 +159,7 @@ function AccountsDashboardInner() {
   const { data: commStats } = useCommissionStats();
 
   // The status filter moves into the query; RLS scopes the rows.
-  const { data: payoutRows } = usePayouts("pending", 8);
+  const { data: payoutRows } = usePayouts("pending_approval", 8);
   const pendingPayouts = (payoutRows ?? []).map((p) => ({
     _id: p.id,
     reference: p.payout_number,
@@ -157,7 +170,7 @@ function AccountsDashboardInner() {
     status: p.status,
   }));
 
-  const { data: commissionRows } = useCommissions("pending", 8);
+  const { data: commissionRows } = useCommissions("pending_approval", 8);
   const pendingCommissions = (commissionRows ?? []).map((c) => ({
     _id: c.id,
     earnerName: c.partner_name ?? "—",
@@ -352,6 +365,7 @@ function AccountsDashboardInner() {
 // ── Main export ───────────────────────────────────────────────────────────────
 
 export default function AccountsDashboard() {
+  useRealtime("dashboard");
   // Same query as the inner panel; TanStack dedupes by key, so this costs
   // nothing and keeps the export in the component that owns the button.
   const { data: acct } = useAccountsDashboard();

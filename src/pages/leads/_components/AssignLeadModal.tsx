@@ -25,9 +25,7 @@ import { X, UserCheck, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Label } from "@/components/ui/label.tsx";
 import { Textarea } from "@/components/ui/textarea.tsx";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select.tsx";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox.tsx";
 import { notify } from "@/lib/toast.ts";
 import { useAssignLead, type Lead } from "@/data/leads.ts";
 import { useManagers } from "@/data/users.ts";
@@ -56,8 +54,14 @@ export default function AssignLeadModal({ lead, open, onClose }: Props) {
   const assign = useAssignLead();
   const employees = useManagers();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [assigneeId, setAssigneeId] = useState<string | undefined>(undefined);
 
   const candidates = (employees.data ?? []).filter((e) => e.id !== lead.assigned_to_id);
+  const assigneeOptions: ComboboxOption[] = candidates.map((e) => ({
+    value: e.id,
+    label: e.name,
+    hint: e.department ?? undefined,
+  }));
 
   const onSubmit = async (data: FormData) => {
     setServerError(null);
@@ -122,18 +126,15 @@ export default function AssignLeadModal({ lead, open, onClose }: Props) {
 
                 <div className="space-y-1.5">
                   <Label className="text-xs">Assign to *</Label>
-                  <Select onValueChange={(v) => setValue("assigneeId", v, { shouldValidate: true })}>
-                    <SelectTrigger className="h-9 text-sm">
-                      <SelectValue placeholder={employees.isLoading ? "Loading…" : "Select an employee"} />
-                    </SelectTrigger>
-                    <SelectContent className="max-h-64">
-                      {candidates.map((e) => (
-                        <SelectItem key={e.id} value={e.id}>
-                          {e.name}{e.department ? ` · ${e.department}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Combobox
+                    options={assigneeOptions}
+                    value={assigneeId}
+                    onChange={(v) => { setAssigneeId(v); setValue("assigneeId", v, { shouldValidate: true }); }}
+                    loading={employees.isLoading}
+                    placeholder="Select an employee"
+                    searchPlaceholder="Search employees…"
+                    emptyText="No matching employees."
+                  />
                   {errors.assigneeId && <p className="text-xs text-red-500">{errors.assigneeId.message}</p>}
                 </div>
 

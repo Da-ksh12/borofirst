@@ -101,6 +101,7 @@ export type UploadInput = {
   applicationId?: string;
   propertyId?: string;
   customerId?: string;
+  partnerId?: string;
   /** 0–100. */
   onProgress?: (percent: number) => void;
 };
@@ -128,10 +129,12 @@ function resolveBucket(scope: {
   applicationId?: string;
   propertyId?: string;
   customerId?: string;
+  partnerId?: string;
 }): string {
   if (scope.propertyId) return BUCKETS.property;
   if (scope.applicationId) return BUCKETS.loan;
   if (scope.customerId) return BUCKETS.customer;
+  if (scope.partnerId) return BUCKETS.partner;
   return BUCKETS.loan;
 }
 
@@ -150,7 +153,7 @@ export function useUploadDocument() {
 
   return useMutation({
     mutationFn: async (input: UploadInput): Promise<string> => {
-      const { file, documentTypeId, title, applicationId, propertyId, customerId } =
+      const { file, documentTypeId, title, applicationId, propertyId, customerId, partnerId } =
         input;
 
       if (file.size > MAX_BYTES) {
@@ -171,7 +174,7 @@ export function useUploadDocument() {
       // Buckets are domain-scoped (0001_storage_buckets.sql), not one shared
       // "documents" bucket — Storage policies are written per bucket, so
       // property papers and KYC land in different places with different rules.
-      const bucket = resolveBucket({ applicationId, propertyId, customerId });
+      const bucket = resolveBucket({ applicationId, propertyId, customerId, partnerId });
 
       // Path carries the owning entity so policies can authorise on the
       // prefix, and so an orphan is traceable to where it belonged.
@@ -181,7 +184,9 @@ export function useUploadDocument() {
           ? `properties/${propertyId}`
           : customerId
             ? `customers/${customerId}`
-            : "unfiled";
+            : partnerId
+              ? `partners/${partnerId}`
+              : "unfiled";
 
       const safeName = file.name.replace(/[^\w.-]/g, "_");
       const objectPath = `${scope}/${crypto.randomUUID()}-${safeName}`;
@@ -212,6 +217,7 @@ export function useUploadDocument() {
           status: "uploaded",
           ...(propertyId ? { property_id: propertyId } : {}),
           ...(customerId ? { customer_id: customerId } : {}),
+          ...(partnerId ? { partner_id: partnerId } : {}),
         })
         .select("id")
         .single();

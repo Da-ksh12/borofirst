@@ -14,6 +14,7 @@ import { motion } from "motion/react";
 import { exportMetrics } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
 import { Clock } from "lucide-react";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 function fmt(amount: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
@@ -27,6 +28,7 @@ const QUICK_LINKS = [
 ];
 
 export default function PartnerDashboard() {
+  useRealtime("leads");
   // RLS scopes each of these to the partner's own rows, so there is no
   // separate "my stats" query — see the note in data/commissions.ts.
   const { data: commStats } = useCommissionStats();

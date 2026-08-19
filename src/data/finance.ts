@@ -268,3 +268,32 @@ export function useTrialBalance(asOf?: string) {
       rpc<TrialBalanceRow[]>("ledger_trial_balance", asOf ? { p_as_of: asOf } : {}),
   });
 }
+
+/** `ledger_entries(p_from, p_to, p_account_code, p_limit)` — 0044. Individual
+ *  journal lines; `useTrialBalance` above is the per-account summary. */
+export type LedgerEntryRow = {
+  entry_id: string;
+  entry_number: string;
+  entry_date: string;
+  narration: string | null;
+  account_code: string;
+  account_name: string;
+  entry_type: string;
+  amount: number;
+  source_type: string | null;
+  partner_name: string | null;
+};
+
+export function useLedgerEntries(from?: string, to?: string, accountCode?: string, limit = 200) {
+  return useQuery({
+    queryKey: [...QK.reports, "ledger-entries", from ?? null, to ?? null, accountCode ?? null, limit],
+    enabled: isSupabaseConfigured,
+    queryFn: () =>
+      rpc<LedgerEntryRow[]>("ledger_entries", {
+        ...(from ? { p_from: from } : {}),
+        ...(to ? { p_to: to } : {}),
+        ...(accountCode ? { p_account_code: accountCode } : {}),
+        p_limit: limit,
+      }),
+  });
+}

@@ -1,119 +1,140 @@
+/**
+ * Verification Queue — files newly arrived for credit/document verification.
+ *
+ * Rebuilt from a fully static shell to `credit_queue()`/`credit_dashboard()`
+ * (Phase 08, migration 0034) — real, tested functions with no prior UI
+ * caller. See docs/RUNTIME_APPLICATION_AUDIT.md RC-4 and
+ * `bank/approvals/page.tsx` for the reference pattern.
+ */
 import { useState } from "react";
-import { FileClock, Download, CheckCircle, Clock, AlertCircle, FileSearch } from "lucide-react";
-import {
-  PageHeader, QueueStat, SearchFilterBar, OperationalTable,
-  InfoCard, ActionButton, StatusBadge,
-} from "@/components/OperationalPage.tsx";
-import { motion } from "motion/react";
+import { FileClock, Download } from "lucide-react";
+import { PageHeader } from "@/components/OperationalPage.tsx";
+import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
+import { StatusChip } from "@/components/ui/status-chip.tsx";
+import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
+import { StatGridSkeleton } from "@/components/ui/skeleton.tsx";
+import { StatCard } from "@/components/StatCard.tsx";
+import { ScopeTabs } from "@/components/ScopeTabs.tsx";
+import { useRealtime } from "@/realtime/hooks.ts";
+import { useCreditQueue, useCreditDashboard, type CreditQueueRow } from "@/data/queues.ts";
+import { formatCurrency } from "@/data/client.ts";
 
-const FILTERS = ["All", "Pending Review", "In Progress", "Escalated", "Completed"];
+const SCOPES = [
+  { id: "today", label: "New Today" },
+  { id: "department", label: "All" },
+  { id: "mine", label: "Mine" },
+  { id: "returned", label: "Returned" },
+];
 
 export default function FinanceVerificationPage() {
-  const [filter, setFilter] = useState("All");
+  useRealtime("credit");
+  const [scope, setScope] = useState("today");
+  const queue = useCreditQueue(scope, 200);
+  const dashboard = useCreditDashboard();
+
+  const columns: Column<CreditQueueRow>[] = [
+    {
+      id: "application_number",
+      header: "Application",
+      sortable: true,
+      value: (r) => r.application_number,
+      cell: (r) => <span className="font-medium">{r.application_number}</span>,
+    },
+    {
+      id: "customer_name",
+      header: "Customer",
+      sortable: true,
+      value: (r) => r.customer_name,
+      cell: (r) => <Cell value={r.customer_name} />,
+    },
+    {
+      id: "product_name",
+      header: "Product",
+      hideOnMobile: true,
+      value: (r) => r.product_name,
+      cell: (r) => <Cell value={r.product_name} />,
+    },
+    {
+      id: "requested_amount",
+      header: "Amount",
+      sortable: true,
+      align: "right",
+      value: (r) => r.requested_amount,
+      cell: (r) => <Cell value={formatCurrency(r.requested_amount)} />,
+    },
+    {
+      id: "priority",
+      header: "Priority",
+      sortable: true,
+      value: (r) => r.priority,
+      cell: (r) => <StatusChip status={r.priority ?? "medium"} size="sm" />,
+    },
+    {
+      id: "status",
+      header: "Status",
+      sortable: true,
+      value: (r) => r.status,
+      cell: (r) => <StatusChip status={r.status} size="sm" />,
+    },
+    {
+      id: "days_pending",
+      header: "Ageing",
+      sortable: true,
+      align: "right",
+      value: (r) => r.days_pending,
+      cell: (r) =>
+        r.days_pending === null ? (
+          <Cell value={null} />
+        ) : (
+          <span className={r.is_overdue ? "font-medium text-danger" : undefined}>{r.days_pending.toFixed(0)}d</span>
+        ),
+    },
+  ];
+
+  const d = dashboard.data;
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1400px] mx-auto">
+    <div className="content-container space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title="Verification Queue"
-        subtitle="Finance department — review and verify loan applications awaiting approval."
+        subtitle="Credit department — applications newly arrived for document and credit verification."
         icon={FileClock}
         iconColor="oklch(0.54 0.15 155)"
         actions={
-          <>
-            <ActionButton label="Export" icon={Download} />
-            <ActionButton label="Bulk Approve" icon={CheckCircle} variant="primary" />
-          </>
+          <button
+            type="button"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" /> Export
+          </button>
         }
       />
 
-      {/* Queue Stats */}
-      <div className="flex gap-3 flex-wrap">
-        <QueueStat label="Pending Review"  count={0} color="oklch(0.54 0.15 155)" delay={0.05} />
-        <QueueStat label="In Progress"     count={0} color="oklch(0.38 0.12 245)"  delay={0.10} />
-        <QueueStat label="Escalated"       count={0} color="oklch(0.65 0.18 30)"   delay={0.15} />
-        <QueueStat label="Completed Today" count={0} color="oklch(0.60 0.10 220)"  delay={0.20} />
-      </div>
+      {dashboard.isLoading ? (
+        <StatGridSkeleton />
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <StatCard label="Received Today" value={d?.today_received ?? 0} tone="info" />
+          <StatCard label="Pending" value={d?.pending ?? 0} tone="warning" />
+          <StatCard label="Overdue" value={d?.overdue ?? 0} tone="danger" />
+          <StatCard label="Approved" value={d?.approved ?? 0} tone="success" />
+        </div>
+      )}
 
-      <SearchFilterBar
-        placeholder="Search by application ID, customer name..."
-        filters={FILTERS}
-        activeFilter={filter}
-        onFilterChange={setFilter}
-        delay={0.22}
+      <ScopeTabs scopes={SCOPES} value={scope} onChange={setScope} />
+
+      <DataTable
+        data={queue.data}
+        columns={columns}
+        getRowId={(r) => r.application_id}
+        isLoading={queue.isLoading}
+        error={queue.error as Error | null}
+        onRetry={() => void queue.refetch()}
+        caption="Verification queue"
+        searchPlaceholder="Search by application or customer…"
+        exportFileName="verification-queue"
+        emptyState={<PresetEmptyState preset="queue" />}
       />
-
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2">
-          <OperationalTable
-            title="Verification Queue"
-            subtitle="Applications pending finance verification"
-            columns={["Application ID", "Customer", "Amount", "Type", "Submitted", "Priority", "Status"]}
-            emptyTitle="No items in verification queue"
-            emptyDescription="Loan applications requiring finance verification will appear here once submitted."
-            emptyIcon={FileClock}
-            actions={<ActionButton label="Export" icon={Download} />}
-            delay={0.28}
-          />
-        </div>
-
-        <div className="space-y-4">
-          <InfoCard
-            title="Queue Summary"
-            items={[
-              { label: "New Today",        value: "—" },
-              { label: "Avg. Review Time", value: "—" },
-              { label: "SLA Compliance",   value: "—", color: "oklch(0.54 0.15 155)" },
-              { label: "Escalation Rate",  value: "—" },
-            ]}
-            delay={0.30}
-          />
-          <InfoCard
-            title="Verification Checklist"
-            items={[
-              { label: "Income Verification",   value: "—" },
-              { label: "Employment Proof",       value: "—" },
-              { label: "Bank Statement",         value: "—" },
-              { label: "Credit Assessment",      value: "—" },
-            ]}
-            delay={0.35}
-          />
-        </div>
-      </div>
-
-      {/* Workflow steps indicator */}
-      <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35, delay: 0.40 }}
-        className="rounded-2xl p-5"
-        style={{ background: "oklch(1 0 0)", border: "1px solid oklch(0.89 0.015 230)" }}
-      >
-        <p className="text-sm font-semibold text-foreground mb-4">Finance Verification Workflow</p>
-        <div className="flex items-center gap-0 overflow-x-auto pb-2">
-          {[
-            { step: "1", label: "Application Received", icon: FileSearch,  color: "oklch(0.38 0.12 245)" },
-            { step: "2", label: "Document Review",       icon: FileClock,   color: "oklch(0.54 0.15 155)" },
-            { step: "3", label: "Eligibility Check",     icon: AlertCircle, color: "oklch(0.65 0.18 30)"  },
-            { step: "4", label: "Finance Approval",      icon: CheckCircle, color: "oklch(0.54 0.15 155)" },
-            { step: "5", label: "Send to Bank",          icon: Clock,       color: "oklch(0.60 0.10 220)" },
-          ].map((step, i, arr) => (
-            <div key={step.step} className="flex items-center flex-shrink-0">
-              <div className="flex flex-col items-center gap-1.5">
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center"
-                  style={{ background: `${step.color}15`, border: `1.5px solid ${step.color}30` }}
-                >
-                  <step.icon className="w-4 h-4" style={{ color: step.color }} />
-                </div>
-                <span className="text-[10px] text-muted-foreground text-center w-20 leading-tight">{step.label}</span>
-              </div>
-              {i < arr.length - 1 && (
-                <div className="w-8 h-px mx-1 mb-5 flex-shrink-0" style={{ background: "oklch(0.89 0.015 230)" }} />
-              )}
-            </div>
-          ))}
-        </div>
-      </motion.div>
     </div>
   );
 }

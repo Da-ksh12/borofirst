@@ -39,7 +39,7 @@ import { toAppError } from "@/lib/errors.ts";
 
 const SCOPES = [
   { id: "All", label: "All" },
-  { id: "pending", label: "Pending" },
+  { id: "pending_approval", label: "Pending" },
   { id: "approved", label: "Approved" },
   { id: "paid", label: "Paid" },
   { id: "disputed", label: "Disputed" },
@@ -52,7 +52,7 @@ function RowActions({ row }: { row: CommissionEarning }) {
   // Approving money is a Finance authority, not an edit. RLS enforces it as
   // well; this only avoids showing a control that would fail.
   const canApprove = context?.permissions.has("commissions.approve") ?? false;
-  if (!canApprove || row.status !== "pending") return null;
+  if (!canApprove || row.status !== "pending_approval") return null;
 
   const set = (status: string) =>
     update.mutate(

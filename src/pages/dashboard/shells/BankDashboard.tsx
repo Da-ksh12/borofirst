@@ -12,6 +12,7 @@ import { notify } from "@/lib/toast.ts";
 import { motion } from "motion/react";
 import { useBankingDashboard } from "@/data/queues.ts";
 import { formatNumber, formatCurrencyCompact } from "@/data/client.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 // BUG-06: every tile below maps to a field `banking_dashboard()` has been
 // returning in production since Phase 08, with no caller until now.
@@ -24,6 +25,7 @@ const QUICK_LINKS = [
 ];
 
 export default function BankDashboard() {
+  useRealtime("dashboard");
   const { data: d, isLoading } = useBankingDashboard();
 
   const KPIs = [

@@ -59,6 +59,10 @@ const AdminAssignmentsPage = lazy(() => import("./pages/admin/assignments/page.t
 
 const UsersPage = lazy(() => import("./pages/users/page.tsx"));
 const AnalyticsPage = lazy(() => import("./pages/analytics/page.tsx"));
+const PartnersPage = lazy(() => import("./pages/partners/page.tsx"));
+const ProductsPage = lazy(() => import("./pages/products/page.tsx"));
+const RolesPage = lazy(() => import("./pages/roles/page.tsx"));
+const ActivityLogPage = lazy(() => import("./pages/activity/page.tsx"));
 const KycPage = lazy(() => import("./pages/kyc/page.tsx"));
 const BankProcessPage = lazy(() => import("./pages/bank-process/page.tsx"));
 const FinancialsPage = lazy(() => import("./pages/financials/page.tsx"));
@@ -294,15 +298,21 @@ export default function App() {
                 was the whole point of keeping them — but each page has exactly
                 one guarded URL, and that guard reads the registry. */}
             <Route path="/insurance" element={<Navigate to="/financials" replace />} />
-            <Route path="/products" element={<Navigate to="/financials" replace />} />
             <Route path="/banking" element={<Navigate to="/bank-process" replace />} />
             <Route path="/performance" element={<Navigate to="/manager/performance" replace />} />
 
-            {/* Aliases that render a distinct page; these are in the registry,
-                so RoleGuard resolves them from it rather than the role list. */}
-            <Route path="/roles" element={<Page roles={ADMIN}><UsersPage /></Page>} />
-            <Route path="/activity" element={<Page roles={ADMIN_MGR}><AnalyticsPage /></Page>} />
-            <Route path="/partners" element={<Page roles={ADMIN}><UsersPage /></Page>} />
+            <Route path="/roles" element={<Page roles={ADMIN}><RolesPage /></Page>} />
+            <Route path="/activity" element={<Page roles={ADMIN_MGR}><ActivityLogPage /></Page>} />
+            <Route path="/partners" element={<Page roles={ADMIN}><PartnersPage /></Page>} />
+            {/* Was a `/products` → `/financials` redirect — RC-2 in its most
+                literal form (docs/RUNTIME_APPLICATION_AUDIT.md): "Products"
+                has its own nav entry, icon and permission gate
+                (`masters.view`), and was never the same feature as
+                Financials. Built for real against `data/products.ts`. */}
+            <Route path="/products" element={<Page roles={ADMIN}><ProductsPage /></Page>} />
+            {/* /tasks is a genuine alias: My Tasks appears under both
+                "Overview" and "Account" in the sidebar, and both should be
+                the same page, not two. */}
             <Route path="/tasks" element={<Page roles={EMPLOYEE}><EmployeeTasksPage /></Page>} />
             <Route path="/profile" element={<Page><SettingsPage /></Page>} />
             <Route path="/help" element={<Page><CustomerSupportPage /></Page>} />

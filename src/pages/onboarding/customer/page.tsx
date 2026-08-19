@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils.ts";
 import { useSubmitOnboarding } from "@/data/leads.ts";
 import { useUploadDocument, useDocumentTypes } from "@/data/documents.ts";
+import { useStates } from "@/data/geography.ts";
 import { toAppError } from "@/lib/errors.ts";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -48,14 +49,6 @@ const PRODUCTS = [
   { value: "Life Insurance",    label: "Life Insurance",    icon: Umbrella,     desc: "Secure your family's future"   },
   { value: "Personal Loan",     label: "Personal Loan",     icon: CreditCard,   desc: "For any personal need"         },
   { value: "Loan Against Property", label: "LAP", icon: Home, desc: "Against your property"          },
-] as const;
-
-const STATES = [
-  "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh","Goa","Gujarat",
-  "Haryana","Himachal Pradesh","Jharkhand","Karnataka","Kerala","Madhya Pradesh",
-  "Maharashtra","Manipur","Meghalaya","Mizoram","Nagaland","Odisha","Punjab",
-  "Rajasthan","Sikkim","Tamil Nadu","Telangana","Tripura","Uttar Pradesh",
-  "Uttarakhand","West Bengal","Delhi","Jammu & Kashmir","Ladakh","Chandigarh",
 ] as const;
 
 /**
@@ -189,6 +182,7 @@ export default function CustomerOnboardingPage() {
             requested_amount: merged.loanAmount ? Number(merged.loanAmount) : null,
             property_location: merged.city ?? null,
             pan: merged.panNumber ?? null,
+            state_id: merged.state ?? null,
           },
         })
         .then(({ leadId }) => {
@@ -292,6 +286,7 @@ export default function CustomerOnboardingPage() {
           requested_amount: d.loanAmount ? Number(d.loanAmount) : null,
           property_location: d.city ?? null,
           pan: d.panNumber ?? null,
+          state_id: d.state ?? null,
         },
       });
 
@@ -492,6 +487,7 @@ type S3 = z.infer<typeof step3Schema>;
 type S4 = z.infer<typeof step4Schema>;
 
 function Step1({ data, onNext }: { data: Partial<FormData>; onNext: (d: Partial<FormData>) => void }) {
+  const states = useStates();
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<S1>({
     resolver: zodResolver(step1Schema),
     defaultValues: {
@@ -534,9 +530,9 @@ function Step1({ data, onNext }: { data: Partial<FormData>; onNext: (d: Partial<
         </Field>
         <Field label="State" error={errors.state?.message} required>
           <Select defaultValue={data.state} onValueChange={v => setValue("state", v)}>
-            <SelectTrigger><SelectValue placeholder="Select state" /></SelectTrigger>
+            <SelectTrigger><SelectValue placeholder={states.isLoading ? "Loading…" : "Select state"} /></SelectTrigger>
             <SelectContent className="max-h-56 overflow-y-auto">
-              {STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              {(states.data ?? []).map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>

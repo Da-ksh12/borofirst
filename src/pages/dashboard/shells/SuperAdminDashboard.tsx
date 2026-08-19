@@ -9,11 +9,11 @@ import { Link } from "react-router-dom";
 import {
   Target, Users, CreditCard, TrendingUp, FileCheck, Banknote,
   Building2, BarChart3, Shield, Activity, Bell, UserPlus, FileText,
-  Download, InboxIcon, ArrowRight,
+  Download, InboxIcon, ArrowRight, Handshake, ClipboardList, UserCog,
 } from "lucide-react";
 import {
   KpiCard, SectionHeader, ChartPlaceholder, TablePlaceholder,
-  FilterBar, QuickAction, DarkStatCard, OperationalPanel,
+  FilterBar, QuickAction, DarkStatCard, OperationalPanel, AttentionPanel,
 } from "@/components/dashboard/DashboardPrimitives.tsx";
 import { exportMetrics } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
@@ -21,7 +21,10 @@ import { useLeadStats } from "@/data/leads.ts";
 import { useUserStats, useRolesCount, useActiveSessionsCount } from "@/data/users.ts";
 import { useFinanceDashboard } from "@/data/finance.ts";
 import { useBankingDashboard } from "@/data/queues.ts";
+import { usePartnerStats } from "@/data/partners.ts";
+import { useAttentionSummary } from "@/data/attention.ts";
 import { formatNumber, formatCurrencyCompact } from "@/data/client.ts";
+import { useRealtime, useRealtimeTables } from "@/realtime/hooks.ts";
 
 // BUG-06: this array carried labels and colours but no values, so all eight
 // tiles rendered "No data yet" permanently. Each now reads a live source.
@@ -38,12 +41,26 @@ import { formatNumber, formatCurrencyCompact } from "@/data/client.ts";
 // and are wired below.
 
 export default function SuperAdminDashboard() {
+  useRealtime("dashboard");
+  useRealtimeTables(["roles", "role_permissions"]);
   const leadStats = useLeadStats();
   const userStats = useUserStats();
   const finance = useFinanceDashboard();
   const banking = useBankingDashboard();
   const rolesCount = useRolesCount();
   const activeSessions = useActiveSessionsCount();
+  const partnerStats = usePartnerStats();
+  const attention = useAttentionSummary();
+
+  const ATTENTION_ITEMS = [
+    { label: "Pending partner approvals", count: partnerStats.data?.pending ?? 0,
+      href: "/partners", icon: Handshake, iconColor: "oklch(0.65 0.14 65)" },
+    { label: "Unassigned leads", count: attention.data?.unassignedLeads ?? 0,
+      href: "/leads", icon: Target, iconColor: "oklch(0.42 0.18 245)" },
+    { label: "Overdue tasks", count: attention.data?.overdueTasks ?? 0,
+      href: "/tasks", icon: ClipboardList, iconColor: "oklch(0.55 0.18 30)" },
+  ];
+  const attentionLoading = partnerStats.isLoading || attention.isLoading;
 
   // DarkStatCard treats `value` as falsy-checked (`value ? … : skeleton`), so
   // a genuine zero must arrive as the non-empty string "0", not the number 0
@@ -121,6 +138,15 @@ export default function SuperAdminDashboard() {
           <KpiCard key={k.label} {...k} iconColor={k.color} delay={0.04 * i} />
         ))}
       </div>
+
+      {/* Needs Your Attention — real, actionable items, not a static empty state */}
+      <AttentionPanel
+        title="Needs Your Attention"
+        subtitle="Items waiting on a decision"
+        items={ATTENTION_ITEMS}
+        isLoading={attentionLoading}
+        delay={0.15}
+      />
 
       {/* Lead Pipeline + Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -243,6 +269,10 @@ export default function SuperAdminDashboard() {
             { icon: FileText,  label: "Documents",        iconColor: "oklch(0.50 0.14 260)", href: "/documents" },
             { icon: Banknote,  label: "Payouts",          iconColor: "oklch(0.65 0.14 65)",  href: "/payouts" },
             { icon: BarChart3, label: "Reports",          iconColor: "oklch(0.70 0.12 175)", href: "/reports" },
+            { icon: UserCog,   label: "Create User",      iconColor: "oklch(0.38 0.12 245)", href: "/users" },
+            { icon: Shield,    label: "Manage Roles",     iconColor: "oklch(0.48 0.16 290)", href: "/roles" },
+            { icon: Handshake, label: "Review Partners",  iconColor: "oklch(0.65 0.14 65)",  href: "/partners" },
+            { icon: Activity,  label: "Activity Logs",    iconColor: "oklch(0.55 0.04 240)", href: "/activity" },
           ].map((a) => (
             <Link key={a.label} to={a.href}>
               <QuickAction icon={a.icon} label={a.label} iconColor={a.iconColor} />

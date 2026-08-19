@@ -1,9 +1,11 @@
 /**
  * Transaction ledger.
  *
- * Convex → Supabase. This page read `payouts` and filtered client-side to
- * `status === "completed"`; the Postgres enum uses `paid`, so the filter moves
- * to the query and uses the correct value.
+ * Filters `payouts` to `status = 'completed'` — confirmed against the real
+ * `payout_status` enum (`0001_extensions_and_enums.sql:296`) and live against
+ * production. A previous version filtered on `'paid'`, which the enum does
+ * not contain (`22P02 invalid input value for enum payout_status: "paid"`,
+ * reproduced live). See docs/RUNTIME_APPLICATION_AUDIT.md RC-3.
  *
  * Read-only by design: a ledger is a record of what happened, and every status
  * transition belongs on the Payouts screen where the authority check lives.
@@ -20,7 +22,7 @@ import { usePayouts, usePayoutStats, type Payout } from "@/data/payouts.ts";
 import { formatCurrency, formatCurrencyCompact } from "@/data/client.ts";
 
 export default function TransactionsPage() {
-  const list = usePayouts("paid");
+  const list = usePayouts("completed");
   const stats = usePayoutStats();
 
   const columns: Column<Payout>[] = [

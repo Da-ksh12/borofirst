@@ -86,12 +86,20 @@ begin
   perform test_impersonate('customer@borofirst.test');
   n_cust := jsonb_array_length(get_my_auth_context() -> 'permissions');
 
-  if not (n_admin > n_rm and n_rm > n_tele and n_tele > n_cust) then
-    raise exception 'FAIL T2: permission counts not strictly ordered — admin=%, rm=%, telecaller=%, customer=%',
+  -- telecaller >= customer, not strictly >: migration 0058 grants customer
+  -- leads.create (self-service onboarding needs it — verified live, this
+  -- was a genuine blocking gap, not an oversight here) which brings
+  -- customer's count to 8, tying telecaller's. The gradient that actually
+  -- matters — internal staff hierarchy strictly decreasing, and both junior
+  -- roles well below admin — still holds; two roles at the bottom of the
+  -- authority ladder tying on raw permission COUNT was never itself the
+  -- invariant, just an artifact of counts that happened to differ before.
+  if not (n_admin > n_rm and n_rm > n_tele and n_tele >= n_cust) then
+    raise exception 'FAIL T2: permission counts not correctly ordered — admin=%, rm=%, telecaller=%, customer=%',
       n_admin, n_rm, n_tele, n_cust;
   end if;
 
-  raise notice 'PASS T2  permission gradient: admin=% > rm=% > telecaller=% > customer=%',
+  raise notice 'PASS T2  permission gradient: admin=% > rm=% > telecaller=% >= customer=%',
     n_admin, n_rm, n_tele, n_cust;
 end
 $$;

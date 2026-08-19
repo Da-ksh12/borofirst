@@ -286,6 +286,12 @@ export const EMPTY_PRESETS = {
       "Collateral registered against applications will be listed here.",
     actionLabel: "Register property",
   },
+  products: {
+    title: "No products yet",
+    description:
+      "Loan products with their commercial envelope and review requirements will appear here.",
+    actionLabel: "New product",
+  },
   search: {
     title: "No matches found",
     description: "Check the spelling, or try a broader term.",

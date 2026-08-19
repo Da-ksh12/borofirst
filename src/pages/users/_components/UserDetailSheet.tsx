@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useManagers, useSetUserStatus, useUpdateUserDetails } from "@/data/users.ts";
+import { useActiveRoles, useDepartments } from "@/data/org.ts";
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
 } from "@/components/ui/sheet.tsx";
@@ -7,9 +8,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select.tsx";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox.tsx";
 import { toast } from "sonner";
 import { toAppError } from "@/lib/errors.ts";
 import { Save, Loader2, UserCog, ToggleLeft, ToggleRight, ShieldOff, Clock } from "lucide-react";
@@ -23,7 +22,8 @@ type UserRow = {
   role?: string;
   status?: string;
   department?: string;
-  managerId?: string;
+  departmentId?: string | null;
+  managerId?: string | null;
   managerName?: string;
   lastLoginAt?: string;
   createdAt?: string;
@@ -36,22 +36,9 @@ type Props = {
   callerRole: string;
 };
 
-const ALL_ROLES = [
-  { value: "super_admin", label: "Super Admin" },
-  { value: "admin",       label: "Admin" },
-  { value: "manager",     label: "Manager" },
-  { value: "employee",    label: "Employee" },
-  { value: "finance",     label: "Finance" },
-  { value: "accounts",    label: "Accounts" },
-  { value: "bank",        label: "Bank" },
-  { value: "partner",     label: "Partner" },
-  { value: "customer",    label: "Customer" },
-];
-
-const DEPARTMENTS = [
-  "Operations", "Finance", "Sales", "Technology", "Compliance",
-  "Human Resources", "Risk & Audit", "Banking", "Customer Experience",
-];
+/** Department and reporting manager only apply to staff — a partner/customer
+ * has no `employees` row for either field to live on. */
+const NON_STAFF_ROLES = new Set(["partner", "customer"]);
 
 const STATUS_COLORS: Record<string, { bg: string; color: string; label: string }> = {
   active:    { bg: "oklch(0.54 0.15 155 / 10%)", color: "oklch(0.42 0.15 155)", label: "Active" },
@@ -60,8 +47,14 @@ const STATUS_COLORS: Record<string, { bg: string; color: string; label: string }
   suspended: { bg: "oklch(0.62 0.20 25 / 10%)",  color: "oklch(0.50 0.20 25)",  label: "Suspended" },
 };
 
+/** Sentinel for "no reporting manager" — `reporting_manager_id` is nullable,
+ * but a Combobox value can't itself be `null`. */
+const NONE_MANAGER = "__none__";
+
 export default function UserDetailSheet({ user, onClose, onUpdated, callerRole }: Props) {
-  const { data: managers } = useManagers();
+  const roles = useActiveRoles();
+  const departments = useDepartments();
+  const { data: managers, isLoading: managersLoading } = useManagers();
   const updateUser = useUpdateUserDetails();
   const setStatus = useSetUserStatus();
 
@@ -71,27 +64,46 @@ export default function UserDetailSheet({ user, onClose, onUpdated, callerRole }
     name: user?.name ?? "",
     phone: user?.phone ?? "",
     role: user?.role ?? "customer",
-    department: user?.department ?? "",
-    managerId: "",
+    departmentId: user?.departmentId ?? "",
+    managerId: user?.managerId ?? NONE_MANAGER,
   });
 
   if (!user) return null;
 
+  const isStaff = !NON_STAFF_ROLES.has(user.role ?? "");
   const statusConfig = STATUS_COLORS[user.status ?? "active"] ?? STATUS_COLORS.active;
+
+  const roleOptions: ComboboxOption[] = (roles.data ?? [])
+    .filter((r) => callerRole === "super_admin" || r.code !== "super_admin")
+    .map((r) => ({ value: r.code, label: r.name, hint: r.scope_level }));
+
+  const departmentOptions: ComboboxOption[] = (departments.data ?? []).map((d) => ({
+    value: d.id,
+    label: d.name,
+  }));
+
+  const managerOptions: ComboboxOption[] = [
+    { value: NONE_MANAGER, label: "No manager assigned" },
+    ...(managers ?? []).map((m) => ({ value: m.id, label: m.name, hint: m.department ?? undefined })),
+  ];
 
   async function handleSave() {
     if (!user) return;
     setLoading(true);
     try {
-      // Department and reporting manager live on `employees`, not `users`,
-      // and moving someone between departments has org-chart consequences
-      // (closure tables, queue routing) that belong in an HR flow rather than
-      // this sheet. Name, phone and role only.
+      // Department and reporting manager live on `employees`, not `users` —
+      // only sent for staff; a partner/customer has no employee row for
+      // either to land on. The reporting-manager closure table is rebuilt
+      // by a DB trigger, not replicated here.
       await updateUser.mutateAsync({
         userId: user._id,
         full_name: form.name || undefined,
         phone: form.phone || undefined,
         roleCode: form.role || undefined,
+        departmentId: isStaff && form.departmentId ? form.departmentId : undefined,
+        reportingManagerEmployeeId: isStaff
+          ? (form.managerId === NONE_MANAGER ? null : form.managerId)
+          : undefined,
       });
       toast.success("User updated successfully.");
       setEditing(false);
@@ -200,43 +212,44 @@ export default function UserDetailSheet({ user, onClose, onUpdated, callerRole }
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label>Role</Label>
-                <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {ALL_ROLES.filter((r) => callerRole === "super_admin" || r.value !== "super_admin").map((r) => (
-                      <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Combobox
+                  options={roleOptions}
+                  value={form.role}
+                  onChange={(v) => setForm({ ...form, role: v })}
+                  loading={roles.isLoading}
+                  searchPlaceholder="Search roles…"
+                  emptyText="No matching roles."
+                />
               </div>
+              {isStaff && (
+                <div className="space-y-1.5">
+                  <Label>Department</Label>
+                  <Combobox
+                    options={departmentOptions}
+                    value={form.departmentId}
+                    onChange={(v) => setForm({ ...form, departmentId: v })}
+                    loading={departments.isLoading}
+                    placeholder="Select dept."
+                    searchPlaceholder="Search departments…"
+                    emptyText="No matching departments."
+                  />
+                </div>
+              )}
+            </div>
+            {isStaff && (
               <div className="space-y-1.5">
-                <Label>Department</Label>
-                <Select value={form.department} onValueChange={(v) => setForm({ ...form, department: v })}>
-                  <SelectTrigger><SelectValue placeholder="Select dept." /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <Label>Reporting Manager</Label>
+                <Combobox
+                  options={managerOptions}
+                  value={form.managerId}
+                  onChange={(v) => setForm({ ...form, managerId: v })}
+                  loading={managersLoading}
+                  placeholder="No manager"
+                  searchPlaceholder="Search employees…"
+                  emptyText="No matching employees."
+                />
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Reporting Manager</Label>
-              <Select
-                value={form.managerId}
-                onValueChange={(v) => setForm({ ...form, managerId: v === "none" ? "" : v })}
-              >
-                <SelectTrigger><SelectValue placeholder="No manager" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No manager assigned</SelectItem>
-                  {managers?.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            )}
             <div className="flex gap-3 pt-2">
               <Button variant="ghost" onClick={() => setEditing(false)} className="flex-1">Cancel</Button>
               <Button

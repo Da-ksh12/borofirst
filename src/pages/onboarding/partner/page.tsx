@@ -17,6 +17,13 @@ import MultiStepStepper from "@/components/ui/multi-step-stepper.tsx";
 import FileDropZone, { type UploadedFile } from "@/components/ui/file-drop-zone.tsx";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils.ts";
+import { useAuthContext } from "@/hooks/use-iam.ts";
+import { useStates } from "@/data/geography.ts";
+import {
+  useMyPartnerProfile, useUpdateMyPartnerProfile, useSetMyBankAccount,
+} from "@/data/partners.ts";
+import { useUploadDocument, useDocumentTypes } from "@/data/documents.ts";
+import { toAppError } from "@/lib/errors.ts";
 
 const STEPS = [
   { id: 1, label: "Personal",  description: "Your details" },
@@ -25,29 +32,33 @@ const STEPS = [
   { id: 4, label: "KYC Docs",  description: "Verification docs" },
 ];
 
-const STATES = [
-  "Andhra Pradesh", "Bihar", "Delhi", "Gujarat", "Haryana",
-  "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Rajasthan",
-  "Tamil Nadu", "Telangana", "Uttar Pradesh", "West Bengal", "Punjab",
-];
-
 // Schemas
+// `mobile` mirrors the real `partners_phone_format` CHECK constraint
+// (`^[6-9][0-9]{9}$`) — the previous `.min(10).max(10)` accepted any 10
+// digits, which the database would then reject with a generic constraint
+// error instead of this specific one. Same class of bug already found and
+// fixed on the Lead form this session.
+//
+// `dob` and `businessRegNo` were collected but had nowhere to go — `partners`
+// has no date-of-birth or registration-number column — so a submission would
+// have silently discarded them. Removed rather than collected-and-dropped.
 const step1Schema = z.object({
   fullName: z.string().min(2, "Enter full name"),
-  mobile: z.string().min(10).max(10, "10 digits required"),
+  mobile: z.string().regex(/^[6-9][0-9]{9}$/, "Enter a valid 10-digit mobile number"),
   email: z.string().email("Enter valid email"),
-  dob: z.string().min(1, "Enter date of birth"),
 });
 
 const step2Schema = z.object({
   businessName: z.string().min(2, "Enter business name"),
-  businessType: z.string().min(1, "Select business type"),
-  businessRegNo: z.string().optional(),
   businessAddress: z.string().min(5, "Enter address"),
   city: z.string().min(2, "Enter city"),
   state: z.string().min(1, "Select state"),
   panNumber: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Enter valid PAN"),
-  gstNumber: z.string().optional(),
+  gstNumber: z
+    .string()
+    .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]{3}$/, "Enter a valid GSTIN")
+    .optional()
+    .or(z.literal("")),
 });
 
 const step3Schema = z.object({
@@ -80,6 +91,14 @@ export default function PartnerOnboardingPage() {
   const [files, setFiles] = useState<DocFiles>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const auth = useAuthContext();
+  const profile = useMyPartnerProfile(auth?.user?.id);
+  const updateProfile = useUpdateMyPartnerProfile();
+  const setBankAccount = useSetMyBankAccount();
+  const uploadDocument = useUploadDocument();
+  const documentTypes = useDocumentTypes();
 
   const goNext = (data: AllData) => {
     setFormData(prev => ({ ...prev, ...data }));
@@ -92,15 +111,98 @@ export default function PartnerOnboardingPage() {
     setCurrentStep(s => Math.max(s - 1, 1));
   };
 
+  /**
+   * Was `await new Promise(r => setTimeout(r, 1800))` — no database call at
+   * all, not even a fake one; nothing was ever submitted anywhere. Real
+   * sequence: update the partner's own row (0057 blocks this path from
+   * touching status/tier — admin review still gates activation exactly as
+   * the notice below promises), replace the primary bank account, then
+   * upload each KYC document with `partnerId` set so it is genuinely owned
+   * by this partner (`can_view_document()`'s partner branch), not orphaned.
+   */
   const handleSubmit = async () => {
+    if (!profile.data) {
+      setSubmitError(
+        "No partner profile is linked to your account yet. Contact your relationship manager.",
+      );
+      return;
+    }
+    setSubmitError(null);
     setIsSubmitting(true);
-    await new Promise(r => setTimeout(r, 1800));
-    setIsSubmitting(false);
-    setIsComplete(true);
-    toast.success("Partner application submitted for review!");
+    try {
+      const partnerId = profile.data.id;
+
+      await updateProfile.mutateAsync({
+        id: partnerId,
+        fields: {
+          full_name: formData.fullName,
+          phone: formData.mobile,
+          email: formData.email,
+          business_name: formData.businessName,
+          address_line1: [formData.businessAddress, formData.city].filter(Boolean).join(", "),
+          state_id: formData.state || null,
+          pan: formData.panNumber?.toUpperCase(),
+          gstin: formData.gstNumber ? formData.gstNumber.toUpperCase() : null,
+        },
+      });
+
+      if (formData.bankName && formData.accountNumber && formData.ifscCode && formData.accountHolderName) {
+        await setBankAccount.mutateAsync({
+          partner_id: partnerId,
+          bank_name: formData.bankName,
+          account_number: formData.accountNumber,
+          ifsc_code: formData.ifscCode.toUpperCase(),
+          account_holder_name: formData.accountHolderName,
+        });
+      }
+
+      const types = documentTypes.data ?? [];
+      const aadhaarType = types.find(t => t.code === "AADHAAR");
+      const panType = types.find(t => t.code === "PAN_CARD");
+
+      if (files.aadhaar && aadhaarType) {
+        await uploadDocument.mutateAsync({
+          file: files.aadhaar.file,
+          documentTypeId: aadhaarType.id,
+          title: "Aadhaar Card",
+          partnerId,
+        });
+      }
+      if (files.pan && panType) {
+        await uploadDocument.mutateAsync({
+          file: files.pan.file,
+          documentTypeId: panType.id,
+          title: "PAN Card",
+          partnerId,
+        });
+      }
+
+      setIsComplete(true);
+      toast.success("Partner application submitted for review!");
+    } catch (err) {
+      setSubmitError(toAppError(err).message);
+      toast.error("Could not submit application", { description: toAppError(err).message });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   if (isComplete) return <SuccessScreen name={formData.fullName ?? "Partner"} />;
+
+  if (!profile.isLoading && !profile.data) {
+    return (
+      <div className="min-h-full flex items-center justify-center p-6">
+        <div className="text-center max-w-sm">
+          <AlertCircle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
+          <h2 className="text-base font-bold text-slate-800 mb-1">No partner profile found</h2>
+          <p className="text-sm text-slate-500">
+            Your account isn't linked to a partner record yet. Contact your relationship manager
+            to be set up before completing this form.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-full p-4 md:p-6 max-w-2xl mx-auto">
@@ -158,6 +260,13 @@ export default function PartnerOnboardingPage() {
           </motion.div>
         </AnimatePresence>
       </div>
+
+      {submitError && (
+        <div role="alert" className="mt-4 flex items-start gap-2 p-3 bg-red-50 border border-red-100 rounded-xl">
+          <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+          <p className="text-xs text-red-600">{submitError}</p>
+        </div>
+      )}
 
       {/* Approval notice */}
       <div className="mt-4 flex items-start gap-2 p-3 bg-amber-50 border border-amber-100 rounded-xl">
@@ -226,21 +335,16 @@ function StepNav({ onPrev, onlyNext, nextLabel }: { onPrev?: () => void; onlyNex
 function Step1({ data, onNext }: { data: AllData; onNext: (d: AllData) => void }) {
   const { register, handleSubmit, formState: { errors } } = useForm<Step1Data>({
     resolver: zodResolver(step1Schema),
-    defaultValues: { fullName: data.fullName, mobile: data.mobile, email: data.email, dob: data.dob },
+    defaultValues: { fullName: data.fullName, mobile: data.mobile, email: data.email },
   });
   return (
     <form onSubmit={handleSubmit(onNext)} className="space-y-4">
       <FormField label="Full Name" error={errors.fullName?.message} required>
         <Input {...register("fullName")} placeholder="John Smith" className="h-9 text-sm" />
       </FormField>
-      <div className="grid grid-cols-2 gap-3">
-        <FormField label="Mobile Number" error={errors.mobile?.message} required>
-          <Input {...register("mobile")} placeholder="9876543210" maxLength={10} className="h-9 text-sm" />
-        </FormField>
-        <FormField label="Date of Birth" error={errors.dob?.message} required>
-          <Input {...register("dob")} type="date" className="h-9 text-sm" />
-        </FormField>
-      </div>
+      <FormField label="Mobile Number" error={errors.mobile?.message} required>
+        <Input {...register("mobile")} placeholder="9876543210" maxLength={10} className="h-9 text-sm" />
+      </FormField>
       <FormField label="Email Address" error={errors.email?.message} required>
         <Input {...register("email")} type="email" placeholder="example@gmail.com" className="h-9 text-sm" />
       </FormField>
@@ -251,36 +355,28 @@ function Step1({ data, onNext }: { data: AllData; onNext: (d: AllData) => void }
 
 // ── Step 2 ────────────────────────────────────────────────────────────────────
 function Step2({ data, onNext, onPrev }: { data: AllData; onNext: (d: AllData) => void; onPrev: () => void }) {
+  const states = useStates();
   const { register, handleSubmit, setValue, formState: { errors } } = useForm<Step2Data>({
     resolver: zodResolver(step2Schema),
     defaultValues: {
-      businessName: data.businessName, businessType: data.businessType,
-      businessRegNo: data.businessRegNo, businessAddress: data.businessAddress,
+      businessName: data.businessName, businessAddress: data.businessAddress,
       city: data.city, state: data.state, panNumber: data.panNumber, gstNumber: data.gstNumber,
     },
   });
   return (
     <form onSubmit={handleSubmit(onNext)} className="space-y-4">
-      <div className="grid grid-cols-2 gap-3">
-        <FormField label="Business Name" error={errors.businessName?.message} required>
-          <Input {...register("businessName")} placeholder="ABC Enterprises" className="h-9 text-sm" />
-        </FormField>
-        <FormField label="Business Type" error={errors.businessType?.message} required>
-          <Select defaultValue={data.businessType} onValueChange={v => setValue("businessType", v)}>
-            <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select type" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="Individual">Individual</SelectItem>
-              <SelectItem value="Partnership">Partnership</SelectItem>
-              <SelectItem value="Private Limited">Private Limited</SelectItem>
-              <SelectItem value="LLP">LLP</SelectItem>
-              <SelectItem value="Proprietorship">Proprietorship</SelectItem>
-            </SelectContent>
-          </Select>
-        </FormField>
-      </div>
-      <FormField label="Business Registration No." error={errors.businessRegNo?.message}>
-        <Input {...register("businessRegNo")} placeholder="CIN/LLPIN" className="h-9 text-sm" />
+      <FormField label="Business Name" error={errors.businessName?.message} required>
+        <Input {...register("businessName")} placeholder="ABC Enterprises" className="h-9 text-sm" />
       </FormField>
+      {/* Business constitution (Individual/Partnership/Pvt Ltd/…) is a real
+          column (`partners.constitution_id`) but the `constitutions` master
+          table has zero rows — no client-provided taxonomy yet, same class
+          of gap as `products` on the Lead form. Not collected here rather
+          than offered from an invented list; can be added once seeded. */}
+      <div className="rounded-lg border border-dashed px-3 py-2.5 text-xs text-muted-foreground">
+        Business type classification is unavailable until the client's constitution
+        taxonomy is configured. This can be added to your profile later.
+      </div>
       <FormField label="Business Address" error={errors.businessAddress?.message} required>
         <Input {...register("businessAddress")} placeholder="Street, Area" className="h-9 text-sm" />
       </FormField>
@@ -290,9 +386,11 @@ function Step2({ data, onNext, onPrev }: { data: AllData; onNext: (d: AllData) =
         </FormField>
         <FormField label="State" error={errors.state?.message} required>
           <Select defaultValue={data.state} onValueChange={v => setValue("state", v)}>
-            <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select state" /></SelectTrigger>
-            <SelectContent>
-              {STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+            <SelectTrigger className="h-9 text-sm">
+              <SelectValue placeholder={states.isLoading ? "Loading…" : "Select state"} />
+            </SelectTrigger>
+            <SelectContent className="max-h-64">
+              {(states.data ?? []).map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
             </SelectContent>
           </Select>
         </FormField>

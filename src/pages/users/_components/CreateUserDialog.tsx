@@ -1,33 +1,37 @@
-import { useState } from "react";
-import { useCreateUser, useManagers } from "@/data/users.ts";
+/**
+ * Create User.
+ *
+ * Previously sent a request shape that could never have succeeded: the
+ * deployed `admin-create-user` Edge Function requires camelCase
+ * `roleCode`/`departmentCode`/`designationCode`/`orgUnitCode`/`employeeCode`
+ * (all mandatory — confirmed by reading its source), and this dialog sent
+ * `full_name`/`role_codes: string[]`/`department_code`, with no designation,
+ * org unit or employee code field at all. Every real submission would have
+ * 400'd on the function's own field-presence check before it ever touched
+ * role/department resolution — confirmed live by calling the deployed
+ * function directly with both shapes.
+ *
+ * The role/department/designation lists were also invented
+ * (`admin, manager, employee, finance, accounts, bank` — none of which are
+ * real `roles.code` values; the real catalog has ~54). Replaced with real
+ * queries (`data/org.ts`) through the searchable `<Combobox>`, since a plain
+ * `<Select>` with 54 roles is exactly the "100+ items sliding" problem this
+ * was built to fix.
+ */
+import { useMemo, useState } from "react";
+import { useCreateUser } from "@/data/users.ts";
+import { useActiveRoles, useDepartments, useDesignations, useOrgUnits } from "@/data/org.ts";
+import { useManagers } from "@/data/users.ts";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select.tsx";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox.tsx";
 import { toast } from "sonner";
 import { toAppError } from "@/lib/errors.ts";
 import { UserPlus, Loader2 } from "lucide-react";
-
-const INTERNAL_ROLES = [
-  { value: "admin",     label: "Admin",     desc: "User & operations management" },
-  { value: "manager",   label: "Manager",   desc: "Team leads & pipeline oversight" },
-  { value: "employee",  label: "Employee",  desc: "Assigned lead processing" },
-  { value: "finance",   label: "Finance",   desc: "Revenue, payouts & commissions" },
-  { value: "accounts",  label: "Accounts",  desc: "Ledger & reconciliation" },
-  { value: "bank",      label: "Bank",      desc: "Banking processes & KYC" },
-] as const;
-
-type InternalRole = typeof INTERNAL_ROLES[number]["value"];
-
-const DEPARTMENTS = [
-  "Operations", "Finance", "Sales", "Technology", "Compliance",
-  "Human Resources", "Risk & Audit", "Banking", "Customer Experience",
-];
 
 type Props = {
   open: boolean;
@@ -36,6 +40,10 @@ type Props = {
 };
 
 export default function CreateUserDialog({ open, onClose, onCreated }: Props) {
+  const roles = useActiveRoles();
+  const departments = useDepartments();
+  const designations = useDesignations();
+  const orgUnits = useOrgUnits();
   const { data: managers } = useManagers();
   const createUser = useCreateUser();
 
@@ -43,38 +51,79 @@ export default function CreateUserDialog({ open, onClose, onCreated }: Props) {
     name: "",
     email: "",
     phone: "",
-    role: "" as InternalRole | "",
-    department: "",
+    employeeCode: "",
+    roleCode: "",
+    departmentCode: "",
+    designationCode: "",
+    orgUnitCode: "",
     managerId: "",
   });
   const [loading, setLoading] = useState(false);
 
   function reset() {
-    setForm({ name: "", email: "", phone: "", role: "", department: "", managerId: "" });
+    setForm({
+      name: "", email: "", phone: "", employeeCode: "",
+      roleCode: "", departmentCode: "", designationCode: "", orgUnitCode: "", managerId: "",
+    });
   }
+
+  const roleOptions: ComboboxOption[] = useMemo(
+    () =>
+      (roles.data ?? []).map((r) => ({
+        value: r.code,
+        label: r.name,
+        hint: r.scope_level,
+      })),
+    [roles.data],
+  );
+
+  const departmentOptions: ComboboxOption[] = useMemo(
+    () => (departments.data ?? []).map((d) => ({ value: d.code, label: d.name })),
+    [departments.data],
+  );
+
+  // Designations belong to a department, but a role can span departments
+  // (an Accounts Executive isn't necessarily in the Accounts *department* in
+  // every branch), so this filters by the selected department when one is
+  // picked, and otherwise shows all of them rather than blocking selection.
+  const designationOptions: ComboboxOption[] = useMemo(() => {
+    const selectedDept = departments.data?.find((d) => d.code === form.departmentCode);
+    const list = selectedDept
+      ? (designations.data ?? []).filter((d) => d.department_id === selectedDept.id)
+      : (designations.data ?? []);
+    return list.map((d) => ({ value: d.code, label: d.name }));
+  }, [designations.data, departments.data, form.departmentCode]);
+
+  const orgUnitOptions: ComboboxOption[] = useMemo(
+    () =>
+      (orgUnits.data ?? []).map((u) => ({ value: u.code, label: u.name, hint: u.unit_type })),
+    [orgUnits.data],
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name || !form.email || !form.role) {
-      toast.error("Name, email, and role are required.");
+    if (
+      !form.name || !form.email || !form.roleCode || !form.departmentCode ||
+      !form.designationCode || !form.orgUnitCode || !form.employeeCode
+    ) {
+      toast.error("All fields except phone and reporting manager are required.");
       return;
     }
 
     setLoading(true);
     try {
-      // Creating an Auth identity needs the service-role key, which must
-      // never reach the browser — so this goes through the
-      // `admin-create-user` Edge Function, which authorises the caller first.
-      await createUser.mutateAsync({
-        full_name: form.name,
+      const result = await createUser.mutateAsync({
+        fullName: form.name,
         email: form.email,
         phone: form.phone || undefined,
-        principal_type: "employee",
-        role_codes: [form.role as string],
-        department_code: form.department || undefined,
-        reporting_manager_id: form.managerId || undefined,
+        roleCode: form.roleCode,
+        departmentCode: form.departmentCode,
+        designationCode: form.designationCode,
+        orgUnitCode: form.orgUnitCode,
+        employeeCode: form.employeeCode,
+        reportingManagerEmployeeId: form.managerId || undefined,
       });
-      toast.success(`Account provisioned for ${form.name}. They can now sign in using ${form.email}.`);
+      toast.success(`Account provisioned for ${form.name}. Invite sent to ${result.email}.`);
       reset();
       onCreated();
       onClose();
@@ -89,7 +138,7 @@ export default function CreateUserDialog({ open, onClose, onCreated }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) { reset(); onClose(); } }}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
             <div
@@ -120,7 +169,7 @@ export default function CreateUserDialog({ open, onClose, onCreated }: Props) {
             <div className="space-y-1.5">
               <Label>Phone</Label>
               <Input
-                placeholder="+91 98000 00000"
+                placeholder="9876543210"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
               />
@@ -136,67 +185,83 @@ export default function CreateUserDialog({ open, onClose, onCreated }: Props) {
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
             <p className="text-[11px] text-muted-foreground">
-              The user must sign in with exactly this email address.
+              An invite is sent to this address; the account activates when they accept it.
             </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Employee Code *</Label>
+            <Input
+              placeholder="EMP-1042"
+              value={form.employeeCode}
+              onChange={(e) => setForm({ ...form, employeeCode: e.target.value })}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <Label>Role *</Label>
-              <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as InternalRole })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  {INTERNAL_ROLES.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      <div>
-                        <span className="font-medium">{r.label}</span>
-                        <span className="text-muted-foreground text-xs ml-2">{r.desc}</span>
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Combobox
+                options={roleOptions}
+                value={form.roleCode}
+                onChange={(v) => setForm({ ...form, roleCode: v })}
+                placeholder="Select role"
+                searchPlaceholder="Search roles…"
+                loading={roles.isLoading}
+              />
             </div>
-
             <div className="space-y-1.5">
-              <Label>Department</Label>
-              <Select value={form.department} onValueChange={(v) => setForm({ ...form, department: v })}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select dept." />
-                </SelectTrigger>
-                <SelectContent>
-                  {DEPARTMENTS.map((d) => (
-                    <SelectItem key={d} value={d}>{d}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Department *</Label>
+              <Combobox
+                options={departmentOptions}
+                value={form.departmentCode}
+                onChange={(v) => setForm({ ...form, departmentCode: v, designationCode: "" })}
+                placeholder="Select department"
+                searchPlaceholder="Search departments…"
+                loading={departments.isLoading}
+              />
             </div>
           </div>
 
-          {(form.role === "employee" || form.role === "finance" || form.role === "accounts" || form.role === "bank") && (
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label>Reporting Manager</Label>
-              <Select
-                value={form.managerId}
-                onValueChange={(v) => setForm({ ...form, managerId: v === "none" ? "" : v })}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Assign a manager" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No manager assigned</SelectItem>
-                  {managers?.map((m) => (
-                    <SelectItem key={m.id} value={m.id}>
-                      {m.name}
-                      {m.department ? ` — ${m.department}` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>Designation *</Label>
+              <Combobox
+                options={designationOptions}
+                value={form.designationCode}
+                onChange={(v) => setForm({ ...form, designationCode: v })}
+                placeholder="Select designation"
+                searchPlaceholder="Search designations…"
+                loading={designations.isLoading}
+              />
             </div>
-          )}
+            <div className="space-y-1.5">
+              <Label>Org Unit *</Label>
+              <Combobox
+                options={orgUnitOptions}
+                value={form.orgUnitCode}
+                onChange={(v) => setForm({ ...form, orgUnitCode: v })}
+                placeholder="Select branch/unit"
+                searchPlaceholder="Search org units…"
+                loading={orgUnits.isLoading}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Reporting Manager</Label>
+            <Combobox
+              options={(managers ?? []).map((m) => ({
+                value: m.id,
+                label: m.name,
+                hint: m.department ?? undefined,
+              }))}
+              value={form.managerId}
+              onChange={(v) => setForm({ ...form, managerId: v })}
+              placeholder="No manager assigned"
+              searchPlaceholder="Search employees…"
+            />
+          </div>
 
           {/* Info box */}
           <div
@@ -208,7 +273,9 @@ export default function CreateUserDialog({ open, onClose, onCreated }: Props) {
           >
             <p className="font-semibold text-foreground mb-1">How it works</p>
             <p className="text-muted-foreground text-xs leading-relaxed">
-              The account is provisioned immediately as <strong>Pending</strong>. When this person signs in for the first time using the email above, their account is automatically activated with the assigned role and access level.
+              An email invite is sent immediately. The account is <strong>Pending</strong> until
+              they accept it and sign in for the first time, at which point it activates with the
+              role and access level assigned here.
             </p>
           </div>
 

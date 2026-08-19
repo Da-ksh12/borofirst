@@ -6,9 +6,22 @@ import { ROLE_LABELS, ROLE_COLORS, type Role } from "@/lib/nav.ts";
 import { buildNavigation } from "@/permissions/navigation.ts";
 import { navIcon } from "@/lib/nav-icons.ts";
 import { BorofirstLogo } from "@/components/BorofirstLogo.tsx";
-import { X, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
+import { X, ChevronLeft, ChevronRight, ChevronDown, type LucideIcon } from "lucide-react";
 import { toChromeUser } from "@/lib/current-user.ts";
 import type { ResolvedAuthContext } from "@/permissions/types.ts";
+
+const OPEN_SECTIONS_KEY = "borofirst.sidebar.openSections";
+
+/** Every section starts expanded until the user collapses one — nothing is
+ * hidden by default; the dropdown is purely an opt-in decluttering tool. */
+function loadOpenSections(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(OPEN_SECTIONS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
 
 type AnyNavItem = { label: string; href: string; icon: LucideIcon; badge?: string; resource?: string };
 
@@ -43,6 +56,29 @@ export default function Sidebar({ user: context, isOpen, onClose, collapsed, onT
   const location = useLocation();
   const roleStyle = ROLE_COLORS[role];
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(loadOpenSections);
+
+  // Whichever section holds the current route is always forced open, so a
+  // direct link or a page refresh never strands the active item behind a
+  // collapsed dropdown.
+  const activeSectionTitle = groups.find((g) =>
+    g.items.some((item) => (item as AnyNavItem).href === location.pathname),
+  )?.title;
+
+  const isSectionOpen = (title: string) =>
+    title === activeSectionTitle || openSections[title] !== false;
+
+  const toggleSection = (title: string) => {
+    setOpenSections((prev) => {
+      const next = { ...prev, [title]: !isSectionOpen(title) };
+      try {
+        localStorage.setItem(OPEN_SECTIONS_KEY, JSON.stringify(next));
+      } catch {
+        /* localStorage unavailable (private mode, quota) — state still works in-memory */
+      }
+      return next;
+    });
+  };
 
   const sidebarContent = (isMobile: boolean) => (
     <div className="flex flex-col h-full select-none">
@@ -124,17 +160,42 @@ export default function Sidebar({ user: context, isOpen, onClose, collapsed, onT
       </div>
 
       {/* ── Nav ───────────────────────────────────────────────────────── */}
-      <nav className={cn("flex-1 overflow-y-auto pb-4 space-y-4", collapsed && !isMobile ? "px-2" : "px-3")}>
-        {groups.map((group) => (
-          <div key={group.title ?? "main"}>
+      <nav className={cn("flex-1 overflow-y-auto pb-4 space-y-1", collapsed && !isMobile ? "px-2" : "px-3")}>
+        {groups.map((group) => {
+          const sectionOpen = !group.title || isSectionOpen(group.title);
+          return (
+          <div key={group.title ?? "main"} className="pt-3 first:pt-0">
             {group.title && (!collapsed || isMobile) && (
-              <p className="text-[9px] font-bold uppercase tracking-widest px-3 mb-1 text-sidebar-foreground/30">
-                {group.title}
-              </p>
+              <button
+                type="button"
+                onClick={() => toggleSection(group.title!)}
+                aria-expanded={sectionOpen}
+                className="w-full flex items-center justify-between gap-1 px-3 mb-1 py-0.5 rounded-md cursor-pointer group/section hover:bg-sidebar-foreground/[0.06]"
+              >
+                <span className="text-[9px] font-bold uppercase tracking-widest text-sidebar-foreground/30 group-hover/section:text-sidebar-foreground/50">
+                  {group.title}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "w-3 h-3 text-sidebar-foreground/25 transition-transform duration-150 group-hover/section:text-sidebar-foreground/50",
+                    sectionOpen ? "" : "-rotate-90",
+                  )}
+                />
+              </button>
             )}
             {group.title && collapsed && !isMobile && (
               <div className="w-full h-px my-2 bg-sidebar-foreground/10" />
             )}
+            <AnimatePresence initial={false}>
+              {(sectionOpen || collapsed) && (
+                <motion.div
+                  key="content"
+                  initial={(!collapsed || isMobile) ? { height: 0, opacity: 0 } : false}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] as const }}
+                  className="overflow-hidden"
+                >
             <div className="space-y-0.5">
               {group.items.map((rawItem) => {
                 const item = rawItem as AnyNavItem;
@@ -195,8 +256,12 @@ export default function Sidebar({ user: context, isOpen, onClose, collapsed, onT
                 );
               })}
             </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* ── Footer ────────────────────────────────────────────────────── */}

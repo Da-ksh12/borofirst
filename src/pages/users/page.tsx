@@ -16,6 +16,7 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyCont
 import CreateUserDialog from "./_components/CreateUserDialog.tsx";
 import UserDetailSheet from "./_components/UserDetailSheet.tsx";
 import { format } from "date-fns";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 // ── Role config ───────────────────────────────────────────────────────────────
 const ROLE_CONFIG: Record<string, { label: string; color: string; bg: string; icon: React.ElementType }> = {
@@ -62,6 +63,8 @@ type UserRow = {
   roles: string[];
   status?: string;
   department?: string;
+  departmentId?: string | null;
+  managerId?: string | null;
   lastLoginAt?: string;
   createdAt?: string;
 };
@@ -71,16 +74,40 @@ function fmt(iso?: string) {
   try { return format(new Date(iso), "dd MMM yyyy"); } catch { return "—"; }
 }
 
+/**
+ * `ROLE_CONFIG` is a curated set of 9 broad categories for coloring/iconing —
+ * it was never meant to, and cannot, cover all ~54 real role codes seeded in
+ * `roles` (accounts_executive, banking_exec, credit_analyst, team_leader, …).
+ * The old fallback (`ROLE_CONFIG[role] ?? ROLE_CONFIG.customer`) silently
+ * relabelled every one of those real roles as "Customer" — confirmed live:
+ * once the User Management query itself was fixed (RC-1,
+ * docs/RUNTIME_APPLICATION_AUDIT.md), every employee row rendered with a
+ * "Customer" badge. An unmatched role now falls back to its own humanized
+ * code — wrong-but-honest ("Accounts Executive") beats
+ * wrong-and-misleading ("Customer").
+ */
+function humanizeRole(role: string) {
+  return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function RoleBadge({ role }: { role?: string }) {
-  const cfg = ROLE_CONFIG[role ?? "customer"] ?? ROLE_CONFIG.customer;
-  const Icon = cfg.icon;
+  const key = role ?? "";
+  const cfg = ROLE_CONFIG[key];
+  if (cfg) {
+    const Icon = cfg.icon;
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap"
+        style={{ background: cfg.bg, color: cfg.color }}
+      >
+        <Icon className="w-3 h-3" />
+        {cfg.label}
+      </span>
+    );
+  }
   return (
-    <span
-      className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap"
-      style={{ background: cfg.bg, color: cfg.color }}
-    >
-      <Icon className="w-3 h-3" />
-      {cfg.label}
+    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap bg-muted text-muted-foreground">
+      {role ? humanizeRole(role) : "No role"}
     </span>
   );
 }
@@ -98,6 +125,7 @@ function StatusBadge({ status }: { status?: string }) {
 }
 
 export default function UsersPage() {
+  useRealtime("users");
   const { context } = useIam();
   const { data: stats } = useUserStats();
   const [activeTab, setActiveTab] = useState("all");
@@ -129,6 +157,8 @@ export default function UsersPage() {
           roles: u.roles,
           status: u.status,
           department: u.department ?? undefined,
+          departmentId: u.department_id,
+          managerId: u.reporting_manager_id,
           lastLoginAt: u.last_login_at ?? undefined,
           createdAt: u.created_at,
         })),
@@ -363,7 +393,7 @@ export default function UsersPage() {
                 .join("")
                 .slice(0, 2)
                 .toUpperCase();
-              const roleConfig = ROLE_CONFIG[user.role ?? "customer"] ?? ROLE_CONFIG.customer;
+              const avatarColor = (user.role && ROLE_CONFIG[user.role]?.color) || "oklch(0.55 0.02 230)";
 
               return (
                 <motion.div
@@ -378,7 +408,7 @@ export default function UsersPage() {
                   <div className="flex items-center gap-3">
                     <div
                       className="w-9 h-9 rounded-xl flex items-center justify-center text-[11px] font-black text-white shrink-0"
-                      style={{ background: `linear-gradient(135deg, ${roleConfig.color}, ${roleConfig.color}cc)` }}
+                      style={{ background: `linear-gradient(135deg, ${avatarColor}, ${avatarColor}cc)` }}
                     >
                       {initials}
                     </div>

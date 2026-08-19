@@ -13,6 +13,7 @@ import { motion } from "motion/react";
 import { AlertCircle } from "lucide-react";
 import { useFinanceDashboard } from "@/data/finance.ts";
 import { formatCurrencyCompact, formatNumber, formatPercent } from "@/data/client.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
 
 const QUICK_LINKS = [
   { label: "Verification Queue", href: "/finance/verification", icon: FileClock,  color: "oklch(0.54 0.15 155)" },
@@ -22,6 +23,7 @@ const QUICK_LINKS = [
 ];
 
 export default function FinanceDashboard() {
+  useRealtime("dashboard");
   // BUG-06: `finance_dashboard()` has returned live figures in production since
   // Phase 10 and had no caller until now. The tiles below previously passed no
   // `value` at all, so every one rendered "No data yet" regardless of what the
