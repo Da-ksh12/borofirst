@@ -28,6 +28,8 @@ import {
 } from "@/data/commissions.ts";
 import { formatCurrency, formatCurrencyCompact } from "@/data/client.ts";
 
+import { CommissionQuery, MyQueries } from "./Queries.tsx";
+
 export default function PartnerCommissionsPage() {
   const list = useCommissions();
   const stats = useCommissionStats();
@@ -97,6 +99,7 @@ export default function PartnerCommissionsPage() {
         subtitle="Commissions earned on files you sourced, net of GST and TDS."
         icon={PiggyBank}
         iconColor="oklch(0.65 0.14 65)"
+        actions={<CommissionQuery />}
       />
 
       {stats.isLoading ? (
@@ -130,6 +133,7 @@ export default function PartnerCommissionsPage() {
         exportFileName="my-commissions"
         emptyState={<PresetEmptyState preset="reports" />}
       />
+      <MyQueries />
     </div>
   );
 }

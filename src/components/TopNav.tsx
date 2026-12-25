@@ -1,16 +1,21 @@
-import { useState, useRef, useEffect } from "react";
-import { useLocation, Link } from "react-router-dom";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { useLocation, useNavigate, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
 import { Bell, Search, ChevronDown, LogOut, Settings, User, HelpCircle, Menu, X, CheckCheck, ChevronRight } from "lucide-react";
 import { useSupabaseAuth } from "@/hooks/use-supabase-auth.ts";
 import { useUnreadCount, useMarkAllNotificationsRead } from "@/data/notifications.ts";
+import { usePermissions } from "@/hooks/use-iam.ts";
 import { ROLE_LABELS, ROLE_COLORS, PAGE_TITLES, type Role } from "@/lib/nav.ts";
-import { titleForPath } from "@/permissions/navigation.ts";
+import { titleForPath, buildNavigation, type NavEntry } from "@/permissions/navigation.ts";
+import { navIcon } from "@/lib/nav-icons.ts";
 import { cn } from "@/lib/utils.ts";
 import { toChromeUser } from "@/lib/current-user.ts";
 import { LiveDot } from "@/components/ui/status-chip.tsx";
 import { useRealtimeStatus } from "@/realtime/hooks.ts";
 import type { ResolvedAuthContext } from "@/permissions/types.ts";
+import { useAvatarUrl } from "@/data/users.ts";
+import { openPalette } from "@/components/CommandPalette.tsx";
+import { ThemeToggle, MotionPicker } from "@/components/AppearanceControls.tsx";
 
 type Props = {
   /** IAM context; adapted to the chrome shape below. */
@@ -26,11 +31,17 @@ function useBreadcrumbs(pathname: string) {
     // BUG-05: the registry names a route as well as guarding it, so renaming a
     // label there renames the heading and the breadcrumb with it. PAGE_TITLES
     // remains only for the routes not yet in the registry.
-    const label =
+    // A record id (uuid) is not a page: showing the parent's title for it made
+    // "Bank Master › Bank Master" on a lender's profile.
+    const isRecordId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(seg);
+    const label = isRecordId ? (/^\/(lenders|employees)$/.test("/" + segments[0]) ? "Profile" : "Details") :
+      seg === "new" ? "New" :
       titleForPath(href) ??
       PAGE_TITLES[href] ??
       seg.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-    return { label, href, isLast: i === segments.length - 1 };
+    // "/hr" or "/finance" group several screens but are not pages themselves.
+    const isPage = Boolean(titleForPath(href) ?? PAGE_TITLES[href]);
+    return { label, href, isPage, isLast: i === segments.length - 1 };
   });
 }
 
@@ -46,16 +57,18 @@ function useOnClickOutside(ref: React.RefObject<HTMLElement | null>, handler: ()
 }
 
 export default function TopNav({ user: context, onMenuToggle }: Props) {
+  const showBell = usePermissions().allow("notifications.view", true);
   const location = useLocation();
+  const navigate = useNavigate();
   const { signOut } = useSupabaseAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
 
   const user = toChromeUser(context);
   const { data: unreadCount } = useUnreadCount();
   const markAllRead = useMarkAllNotificationsRead();
   const { connected } = useRealtimeStatus();
+  const { data: avatarUrl } = useAvatarUrl(user?.avatarPath);
 
   const profileRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -70,7 +83,7 @@ export default function TopNav({ user: context, onMenuToggle }: Props) {
 
   return (
     <header
-      className="sticky top-0 z-30 border-b"
+      className="safe-top sticky top-0 z-30 border-b"
       style={{
         background: "color-mix(in oklch, var(--card) 92%, transparent)",
         backdropFilter: "blur(20px)",
@@ -106,6 +119,8 @@ export default function TopNav({ user: context, onMenuToggle }: Props) {
               <ChevronRight className="w-3 h-3 text-muted-foreground/50 flex-shrink-0" />
               {crumb.isLast ? (
                 <span className="text-foreground font-semibold text-xs truncate">{crumb.label}</span>
+              ) : !crumb.isPage ? (
+                <span className="text-muted-foreground text-xs">{crumb.label}</span>
               ) : (
                 <Link
                   to={crumb.href}
@@ -123,23 +138,25 @@ export default function TopNav({ user: context, onMenuToggle }: Props) {
           {/* Search */}
           <div className="relative">
             <button
-              onClick={() => setSearchOpen((v) => !v)}
-              className="hidden md:flex items-center gap-2 px-3 h-8 rounded-lg bg-secondary text-muted-foreground text-xs w-44 hover:bg-secondary/80 transition-colors cursor-pointer"
+              onClick={openPalette}
+              className="hidden md:flex items-center gap-2 px-3 h-8 rounded-lg bg-secondary text-muted-foreground text-xs w-52 hover:bg-secondary/70 hover:text-foreground transition-colors cursor-pointer"
             >
               <Search className="w-3 h-3 flex-shrink-0" />
               <span className="flex-1 text-left">Search…</span>
-              <kbd className="text-[10px] bg-border px-1 rounded hidden sm:block">⌘K</kbd>
+              <kbd className="text-[10px] bg-card border border-border px-1.5 rounded hidden sm:block">Ctrl K</kbd>
             </button>
             <button
-              onClick={() => setSearchOpen((v) => !v)}
+              onClick={openPalette}
               className="md:hidden w-8 h-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors cursor-pointer"
             >
               <Search className="w-4 h-4 text-muted-foreground" />
             </button>
           </div>
 
+          <ThemeToggle />
+
           {/* Notifications */}
-          <div ref={notifRef} className="relative">
+          <div ref={notifRef} className={showBell ? "relative" : "hidden"}>
             <button
               onClick={() => { setNotifOpen((v) => !v); setProfileOpen(false); }}
               className="relative w-8 h-8 flex items-center justify-center rounded-lg hover:bg-secondary transition-colors cursor-pointer"
@@ -210,18 +227,22 @@ export default function TopNav({ user: context, onMenuToggle }: Props) {
               onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}
               className="flex items-center gap-2 pl-1 pr-2 py-1 rounded-xl hover:bg-secondary transition-colors cursor-pointer ml-1"
             >
-              <div
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-bold text-white flex-shrink-0"
-                style={{ background: "linear-gradient(135deg, var(--primary), oklch(0.30 0.12 255))" }}
-              >
-                {(user?.name ?? "U").charAt(0).toUpperCase()}
-              </div>
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="" className="w-7 h-7 rounded-lg object-cover flex-shrink-0" />
+              ) : (
+                <div
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-bold text-white flex-shrink-0"
+                  style={{ background: "linear-gradient(135deg, var(--brand-green), var(--brand-blue))" }}
+                >
+                  {(user?.name ?? "U").charAt(0).toUpperCase()}
+                </div>
+              )}
               <div className="hidden sm:block text-left">
                 <p className="text-xs font-semibold text-foreground leading-tight truncate max-w-[90px]">
                   {user?.name ?? "User"}
                 </p>
-                <span className={cn("text-[9px] font-semibold px-1.5 py-0.5 rounded-full", roleStyle.bg, roleStyle.text)}>
-                  {ROLE_LABELS[role]}
+                <span className="block max-w-[120px] truncate text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-accent text-accent-foreground" title={user?.roleName || ROLE_LABELS[role]}>
+                  {user?.roleName || ROLE_LABELS[role]}
                 </span>
               </div>
               <ChevronDown className="w-3 h-3 text-muted-foreground hidden sm:block" />
@@ -247,19 +268,23 @@ export default function TopNav({ user: context, onMenuToggle }: Props) {
                     style={{ background: "var(--background)" }}
                   >
                     <div className="flex items-center gap-2.5">
-                      <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold text-white flex-shrink-0"
-                        style={{ background: "linear-gradient(135deg, var(--primary), oklch(0.30 0.12 255))" }}
-                      >
-                        {(user?.name ?? "U").charAt(0).toUpperCase()}
-                      </div>
+                      {avatarUrl ? (
+                        <img src={avatarUrl} alt="" className="w-9 h-9 rounded-xl object-cover flex-shrink-0" />
+                      ) : (
+                        <div
+                          className="w-9 h-9 rounded-xl flex items-center justify-center text-sm font-bold text-white flex-shrink-0"
+                          style={{ background: "linear-gradient(135deg, var(--brand-green), var(--brand-blue))" }}
+                        >
+                          {(user?.name ?? "U").charAt(0).toUpperCase()}
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-foreground truncate">{user?.name ?? "User"}</p>
                         <p className="text-xs text-muted-foreground truncate">{user?.email ?? ""}</p>
                       </div>
                     </div>
-                    <span className={cn("inline-flex mt-2 text-[10px] font-semibold px-2 py-0.5 rounded-full", roleStyle.bg, roleStyle.text)}>
-                      {ROLE_LABELS[role]}
+                    <span className="inline-flex mt-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-accent text-accent-foreground">
+                      {user?.roleName || ROLE_LABELS[role]}
                     </span>
                   </div>
 
@@ -280,6 +305,9 @@ export default function TopNav({ user: context, onMenuToggle }: Props) {
                       </Link>
                     ))}
                     <div className="border-t border-border mt-1 pt-1">
+                      <MotionPicker />
+                    </div>
+                    <div className="border-t border-border mt-1 pt-1">
                       <button
                         onClick={() => void signOut()}
                         className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-destructive hover:bg-destructive/8 transition-colors cursor-pointer"
@@ -296,47 +324,6 @@ export default function TopNav({ user: context, onMenuToggle }: Props) {
         </div>
       </div>
 
-      {/* ── Search overlay ─────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {searchOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4"
-            style={{ background: "color-mix(in oklch, var(--sidebar) 60%, transparent)", backdropFilter: "blur(6px)" }}
-            onClick={() => setSearchOpen(false)}
-          >
-            <motion.div
-              initial={{ y: -20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: -20, opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden"
-              style={{ background: "var(--card)", border: "1px solid var(--border)" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border">
-                <Search className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-                <input
-                  autoFocus
-                  placeholder="Search pages, features, users…"
-                  className="flex-1 text-sm bg-transparent outline-none text-foreground placeholder:text-muted-foreground"
-                />
-                <button
-                  onClick={() => setSearchOpen(false)}
-                  className="w-6 h-6 flex items-center justify-center rounded-md hover:bg-secondary cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5 text-muted-foreground" />
-                </button>
-              </div>
-              <div className="p-4 text-center py-8">
-                <p className="text-sm text-muted-foreground">Start typing to search…</p>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </header>
   );
 }

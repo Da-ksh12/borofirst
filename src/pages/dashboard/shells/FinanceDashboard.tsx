@@ -5,16 +5,19 @@ import {
 } from "lucide-react";
 import {
   KpiCard, SectionHeader, ChartPlaceholder, TablePlaceholder,
-  QuickAction, OperationalPanel,
+  QuickAction, OperationalPanel, StatusBadge,
 } from "@/components/dashboard/DashboardPrimitives.tsx";
 import { exportMetrics } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
 import { motion } from "motion/react";
 import { AlertCircle } from "lucide-react";
 import { useFinanceDashboard } from "@/data/finance.ts";
-import { formatCurrencyCompact, formatNumber, formatPercent } from "@/data/client.ts";
+import { usePayouts } from "@/data/payouts.ts";
+import { useCommissions } from "@/data/commissions.ts";
+import { formatCurrencyCompact, formatNumber, formatPercent, formatCurrency } from "@/data/client.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
 
+import { useCanExport } from "@/permissions/exports.ts";
 const QUICK_LINKS = [
   { label: "Verification Queue", href: "/finance/verification", icon: FileClock,  color: "oklch(0.54 0.15 155)" },
   { label: "Eligibility Review", href: "/finance/eligibility",  icon: FileSearch, color: "oklch(0.38 0.12 245)" },
@@ -29,6 +32,8 @@ export default function FinanceDashboard() {
   // `value` at all, so every one rendered "No data yet" regardless of what the
   // database held.
   const { data: d, isLoading } = useFinanceDashboard();
+  const pendingPayouts = usePayouts("pending_approval", 6);
+  const commissionLedger = useCommissions(undefined, 6);
 
   // `value` is deliberately left undefined while loading and on a null figure.
   // KpiCard renders its own empty state for that, which is honest — a null
@@ -71,6 +76,7 @@ export default function FinanceDashboard() {
   // The Export button used to have no handler at all. It exports exactly what
   // is on screen — a tile with no value exports blank, not 0, so "not
   // measured" does not silently become "zero" in a spreadsheet.
+  const canExport = useCanExport();
   const handleExport = () => {
     const rows = KPIS.map((k) => ({
       metric: k.label,
@@ -88,16 +94,16 @@ export default function FinanceDashboard() {
         subtitle="Verification queue, eligibility review, payouts, and financial oversight."
         actions={
           <>
-            <button
+            {canExport && (<button
               type="button"
               onClick={handleExport}
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer">
               <Download className="w-3.5 h-3.5" /> Export
-            </button>
+            </button>)}
             <Link
               to="/finance/verification"
               className="flex items-center gap-1.5 text-xs font-semibold text-white px-3 py-1.5 rounded-lg cursor-pointer"
-              style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
             >
               <FileClock className="w-3.5 h-3.5" /> Verification Queue
             </Link>
@@ -165,22 +171,82 @@ export default function FinanceDashboard() {
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <TablePlaceholder
-          title="Pending Payouts"
-          subtitle="Awaiting approval and processing"
-          columns={["Recipient", "Amount", "Type", "Scheduled", "Status"]}
-          emptyMessage="No payouts pending"
-          emptyDetail="Payout requests will appear here once submitted."
-          delay={0.48}
-        />
-        <TablePlaceholder
-          title="Commission Ledger"
-          subtitle="Earned commission records"
-          columns={["Earner", "Amount", "Rate", "Period", "Status"]}
-          emptyMessage="No commission records yet"
-          emptyDetail="Commission entries will appear once leads are closed."
-          delay={0.52}
-        />
+        {pendingPayouts.data && pendingPayouts.data.length > 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.48 }}
+            className="rounded-2xl overflow-hidden bg-card border border-border shadow-sm"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Pending Payouts</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Awaiting approval and processing</p>
+              </div>
+              <Link to="/payouts" className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
+                All Payouts <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+            <div className="divide-y divide-border">
+              {pendingPayouts.data.map((p) => (
+                <Link key={p.id} to="/payouts" className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-secondary/50 transition-colors cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{p.partner_name ?? p.beneficiary_type}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{p.payout_number}{p.net_amount ? ` · ${formatCurrency(p.net_amount)}` : ""}</p>
+                  </div>
+                  <StatusBadge status={p.status} />
+                </Link>
+              ))}
+            </div>
+          </motion.div>
+        ) : (
+          <TablePlaceholder
+            title="Pending Payouts"
+            subtitle="Awaiting approval and processing"
+            columns={["Recipient", "Amount", "Type", "Scheduled", "Status"]}
+            emptyMessage={pendingPayouts.isLoading ? "Loading…" : "No payouts pending"}
+            emptyDetail={pendingPayouts.isLoading ? undefined : "Payout requests will appear here once submitted."}
+            delay={0.48}
+          />
+        )}
+        {commissionLedger.data && commissionLedger.data.length > 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.52 }}
+            className="rounded-2xl overflow-hidden bg-card border border-border shadow-sm"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Commission Ledger</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Earned commission records</p>
+              </div>
+              <Link to="/commissions" className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
+                All Commissions <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+            <div className="divide-y divide-border">
+              {commissionLedger.data.map((c) => (
+                <Link key={c.id} to="/commissions" className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-secondary/50 transition-colors cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{c.partner_name ?? c.application_number ?? "—"}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{c.period ?? "—"}{c.net_amount ? ` · ${formatCurrency(c.net_amount)}` : ""}</p>
+                  </div>
+                  <StatusBadge status={c.status} />
+                </Link>
+              ))}
+            </div>
+          </motion.div>
+        ) : (
+          <TablePlaceholder
+            title="Commission Ledger"
+            subtitle="Earned commission records"
+            columns={["Earner", "Amount", "Rate", "Period", "Status"]}
+            emptyMessage={commissionLedger.isLoading ? "Loading…" : "No commission records yet"}
+            emptyDetail={commissionLedger.isLoading ? undefined : "Commission entries will appear once leads are closed."}
+            delay={0.52}
+          />
+        )}
       </div>
 
       <div className="rounded-2xl p-5" style={{ background: "oklch(1 0 0)", border: "1px solid oklch(0.89 0.015 230)" }}>

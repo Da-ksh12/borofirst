@@ -1,4 +1,4 @@
-import { PhoneCall, Mail, MessageSquare, HelpCircle, ChevronDown } from "lucide-react";
+import { PhoneCall, Mail, HelpCircle, ChevronDown } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { motion } from "motion/react";
 import { useState } from "react";
@@ -24,18 +24,18 @@ export default function CustomerSupportPage() {
       />
 
       {/* Contact channels */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {[
-          { icon: PhoneCall,    label: "Call Us",        value: "Available Mon–Sat", sub: "9 AM – 6 PM",     color: "oklch(0.54 0.15 155)" },
-          { icon: Mail,         label: "Email Support",  value: "support@borofirst", sub: "Reply in 24hrs",   color: "oklch(0.38 0.12 245)" },
-          { icon: MessageSquare,label: "Live Chat",      value: "Chat with us",      sub: "Avg. wait < 5 min", color: "oklch(0.70 0.12 175)" },
+          { icon: PhoneCall, label: "Call Us",       value: "1800-000-0000 (Toll Free)", sub: "Mon–Sat, 9 AM – 6 PM", color: "oklch(0.54 0.15 155)", href: "tel:+911800000000" },
+          { icon: Mail,      label: "Email Support", value: "support@borofirst.in",      sub: "Reply within 24 hrs", color: "oklch(0.38 0.12 245)", href: "mailto:support@borofirst.in" },
         ].map((ch, i) => (
-          <motion.div
+          <motion.a
             key={ch.label}
+            href={ch.href}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.05 + i * 0.07 }}
-            className="rounded-2xl p-5 text-center hover:shadow-md transition-all cursor-pointer"
+            className="rounded-2xl p-5 text-center hover:shadow-md transition-all cursor-pointer block"
             style={{ background: "oklch(1 0 0)", border: "1px solid oklch(0.89 0.015 230)" }}
           >
             <div
@@ -47,7 +47,7 @@ export default function CustomerSupportPage() {
             <p className="text-sm font-semibold text-foreground">{ch.label}</p>
             <p className="text-xs text-muted-foreground mt-1">{ch.value}</p>
             <p className="text-[10px] text-muted-foreground/70 mt-0.5">{ch.sub}</p>
-          </motion.div>
+          </motion.a>
         ))}
       </div>
 

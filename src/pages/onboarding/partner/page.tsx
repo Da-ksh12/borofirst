@@ -33,19 +33,27 @@ const STEPS = [
 ];
 
 // Schemas
-// `mobile` mirrors the real `partners_phone_format` CHECK constraint
-// (`^[6-9][0-9]{9}$`) — the previous `.min(10).max(10)` accepted any 10
-// digits, which the database would then reject with a generic constraint
-// error instead of this specific one. Same class of bug already found and
-// fixed on the Lead form this session.
-//
 // `dob` and `businessRegNo` were collected but had nowhere to go — `partners`
 // has no date-of-birth or registration-number column — so a submission would
 // have silently discarded them. Removed rather than collected-and-dropped.
+//
+// PAN/GSTIN/mobile/IFSC were previously validated against the real government
+// formats (and had a real bug on top: the PAN/GST/IFSC inputs were only
+// CSS `uppercase` — the *displayed* text was uppercase but the value React
+// Hook Form actually held kept whatever case was typed, so a correctly
+// formatted PAN typed in lowercase silently failed the case-sensitive regex).
+// Per instruction, validation on these fields is loosened to a light
+// sanity check for this testing/demo phase — `partners.pan`/`gstin` have no
+// database-level format constraint either, so this doesn't create a new gap
+// between what the client accepts and what the database would; it only
+// changes when the FORM stops you. Recommend re-tightening (or at minimum
+// re-adding the case-normalisation fix below) before real customer KYC data
+// flows through this — a bank/regulator-facing PAN field with no shape check
+// at all is worth deciding on deliberately, not by default.
 const step1Schema = z.object({
   fullName: z.string().min(2, "Enter full name"),
-  mobile: z.string().regex(/^[6-9][0-9]{9}$/, "Enter a valid 10-digit mobile number"),
-  email: z.string().email("Enter valid email"),
+  mobile: z.string().min(6, "Enter a mobile number"),
+  email: z.string().min(3, "Enter an email address").includes("@", { message: "Enter a valid email" }),
 });
 
 const step2Schema = z.object({
@@ -53,19 +61,15 @@ const step2Schema = z.object({
   businessAddress: z.string().min(5, "Enter address"),
   city: z.string().min(2, "Enter city"),
   state: z.string().min(1, "Select state"),
-  panNumber: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Enter valid PAN"),
-  gstNumber: z
-    .string()
-    .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]{3}$/, "Enter a valid GSTIN")
-    .optional()
-    .or(z.literal("")),
+  panNumber: z.string().min(1, "Enter PAN number"),
+  gstNumber: z.string().optional(),
 });
 
 const step3Schema = z.object({
   bankName: z.string().min(2, "Enter bank name"),
-  accountNumber: z.string().min(9, "Enter valid account number"),
-  confirmAccount: z.string().min(9, "Confirm account number"),
-  ifscCode: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter valid IFSC code"),
+  accountNumber: z.string().min(1, "Enter account number"),
+  confirmAccount: z.string().min(1, "Confirm account number"),
+  ifscCode: z.string().min(1, "Enter IFSC code"),
   accountHolderName: z.string().min(2, "Enter account holder name"),
 }).refine(d => d.accountNumber === d.confirmAccount, {
   message: "Account numbers do not match",
@@ -194,8 +198,8 @@ export default function PartnerOnboardingPage() {
       <div className="min-h-full flex items-center justify-center p-6">
         <div className="text-center max-w-sm">
           <AlertCircle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
-          <h2 className="text-base font-bold text-slate-800 mb-1">No partner profile found</h2>
-          <p className="text-sm text-slate-500">
+          <h2 className="text-base font-bold text-foreground mb-1">No partner profile found</h2>
+          <p className="text-sm text-muted-foreground">
             Your account isn't linked to a partner record yet. Contact your relationship manager
             to be set up before completing this form.
           </p>
@@ -207,25 +211,25 @@ export default function PartnerOnboardingPage() {
   return (
     <div className="min-h-full p-4 md:p-6 max-w-2xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-xl font-bold text-slate-800">Partner Registration</h1>
-        <p className="text-sm text-slate-500 mt-0.5">Complete your partner onboarding to start referring leads</p>
+        <h1 className="text-xl font-bold text-foreground">Partner Registration</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">Complete your partner onboarding to start referring leads</p>
       </div>
 
       <div className="mb-8">
         <MultiStepStepper steps={STEPS} currentStep={currentStep} onStepClick={setCurrentStep} />
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="bg-card rounded-2xl shadow-sm border border-border overflow-hidden">
         {/* Header */}
         <div
-          className="px-6 py-4 border-b border-slate-100"
-          style={{ background: "linear-gradient(135deg, oklch(0.97 0.015 245), white)" }}
+          className="px-6 py-4 border-b border-border"
+          style={{ background: "linear-gradient(135deg, color-mix(in oklch, var(--brand-blue) 9%, var(--card)), var(--card))" }}
         >
           <div className="flex items-center gap-3">
             <StepIcon step={currentStep} />
             <div>
-              <h2 className="text-sm font-bold text-slate-800">{STEPS[currentStep - 1].label}</h2>
-              <p className="text-xs text-slate-500">{STEPS[currentStep - 1].description}</p>
+              <h2 className="text-sm font-bold text-foreground">{STEPS[currentStep - 1].label}</h2>
+              <p className="text-xs text-muted-foreground">{STEPS[currentStep - 1].description}</p>
             </div>
           </div>
         </div>
@@ -263,7 +267,7 @@ export default function PartnerOnboardingPage() {
 
       {submitError && (
         <div role="alert" className="mt-4 flex items-start gap-2 p-3 bg-red-50 border border-red-100 rounded-xl">
-          <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
+          <AlertCircle className="w-4 h-4 text-danger flex-shrink-0 mt-0.5" />
           <p className="text-xs text-red-600">{submitError}</p>
         </div>
       )}
@@ -298,13 +302,13 @@ function FormField({ label, error, required, children, hint }: {
 }) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs font-medium text-slate-700">
-        {label}{required && <span className="text-red-500 ml-1">*</span>}
+      <Label className="text-xs font-medium text-foreground">
+        {label}{required && <span className="text-danger ml-1">*</span>}
       </Label>
       {children}
-      {hint && <p className="text-xs text-slate-400">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       {error && (
-        <p className="text-xs text-red-500 flex items-center gap-1">
+        <p className="text-xs text-danger flex items-center gap-1">
           <AlertCircle className="w-3 h-3" />{error}
         </p>
       )}
@@ -323,7 +327,6 @@ function StepNav({ onPrev, onlyNext, nextLabel }: { onPrev?: () => void; onlyNex
       <Button
         type="submit"
         className="flex-1 cursor-pointer"
-        style={{ background: "linear-gradient(135deg, oklch(0.55 0.18 30), oklch(0.48 0.15 50))" }}
       >
         {nextLabel ?? "Continue"} <ChevronRight className="w-4 h-4 ml-1" />
       </Button>
@@ -491,12 +494,12 @@ function Step4({
       </div>
 
       {/* Review summary */}
-      <div className="bg-slate-50 rounded-xl p-4 space-y-1.5">
-        <p className="text-xs font-bold text-slate-400 uppercase tracking-wide mb-2">Application Summary</p>
-        <p className="text-xs text-slate-600"><span className="font-medium">Name:</span> {formData.fullName ?? "—"}</p>
-        <p className="text-xs text-slate-600"><span className="font-medium">Business:</span> {formData.businessName ?? "—"}</p>
-        <p className="text-xs text-slate-600"><span className="font-medium">Email:</span> {formData.email ?? "—"}</p>
-        <p className="text-xs text-slate-600"><span className="font-medium">Bank:</span> {formData.bankName ?? "—"}</p>
+      <div className="bg-muted/50 rounded-xl p-4 space-y-1.5">
+        <p className="text-xs font-bold text-muted-foreground uppercase tracking-wide mb-2">Application Summary</p>
+        <p className="text-xs text-muted-foreground"><span className="font-medium">Name:</span> {formData.fullName ?? "—"}</p>
+        <p className="text-xs text-muted-foreground"><span className="font-medium">Business:</span> {formData.businessName ?? "—"}</p>
+        <p className="text-xs text-muted-foreground"><span className="font-medium">Email:</span> {formData.email ?? "—"}</p>
+        <p className="text-xs text-muted-foreground"><span className="font-medium">Bank:</span> {formData.bankName ?? "—"}</p>
       </div>
 
       <div className="flex gap-3">
@@ -505,7 +508,6 @@ function Step4({
         </Button>
         <Button
           className="flex-1 cursor-pointer"
-          style={{ background: "linear-gradient(135deg, oklch(0.55 0.18 30), oklch(0.48 0.15 50))" }}
           onClick={onSubmit}
           disabled={isSubmitting || !files.aadhaar || !files.pan}
         >
@@ -522,7 +524,7 @@ function Step4({
         </Button>
       </div>
       {(!files.aadhaar || !files.pan) && (
-        <p className="text-xs text-red-500 text-center">Aadhaar and PAN documents are required to submit</p>
+        <p className="text-xs text-danger text-center">Aadhaar and PAN documents are required to submit</p>
       )}
     </div>
   );
@@ -547,8 +549,8 @@ function SuccessScreen({ name }: { name: string }) {
         >
           <CheckCircle2 className="w-10 h-10 text-white" />
         </motion.div>
-        <h2 className="text-2xl font-bold text-slate-800 mb-2">Application Submitted!</h2>
-        <p className="text-slate-500 text-sm mb-6">
+        <h2 className="text-2xl font-bold text-foreground mb-2">Application Submitted!</h2>
+        <p className="text-muted-foreground text-sm mb-6">
           Welcome, {name}! Your partner application is under review.
           You will receive an email once approved.
         </p>

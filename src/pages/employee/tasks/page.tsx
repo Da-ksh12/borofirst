@@ -140,7 +140,6 @@ export default function EmployeeTasksPage() {
             size="sm"
             className="gap-1.5 text-xs cursor-pointer"
             onClick={() => setCreateOpen(true)}
-            style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}
           >
             <Plus className="w-3.5 h-3.5" /> New Task
           </Button>

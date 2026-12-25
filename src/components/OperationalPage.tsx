@@ -52,7 +52,7 @@ const STATUS_COLORS: Record<StatusBadgeProps["color"], string> = {
   green:  "bg-emerald-50 text-emerald-700 border-emerald-100",
   amber:  "bg-amber-50 text-amber-700 border-amber-100",
   red:    "bg-red-50 text-red-600 border-red-100",
-  slate:  "bg-slate-100 text-slate-600 border-slate-200",
+  slate:  "bg-muted text-muted-foreground border-border",
   purple: "bg-purple-50 text-purple-700 border-purple-100",
   cyan:   "bg-cyan-50 text-cyan-700 border-cyan-100",
 };
@@ -140,11 +140,11 @@ export function SearchFilterBar({
                 "px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer",
                 activeFilter === f
                   ? "text-white border-transparent"
-                  : "bg-white text-muted-foreground border-border hover:text-foreground hover:border-foreground/20",
+                  : "bg-card text-muted-foreground border-border hover:text-foreground hover:border-foreground/20",
               )}
               style={
                 activeFilter === f
-                  ? { background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))", borderColor: "transparent" }
+                  ? { background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))", borderColor: "transparent" }
                   : {}
               }
             >
@@ -262,7 +262,7 @@ export function ActionButton({ label, icon: Icon, variant = "secondary", onClick
       <button
         onClick={onClick}
         className="flex items-center gap-1.5 text-xs font-semibold text-white px-3 py-1.5 rounded-lg cursor-pointer"
-        style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}
+        style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
       >
         {Icon && <Icon className="w-3.5 h-3.5" />} {label}
       </button>
@@ -271,7 +271,7 @@ export function ActionButton({ label, icon: Icon, variant = "secondary", onClick
   return (
     <button
       onClick={onClick}
-      className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer bg-white"
+      className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer bg-card"
     >
       {Icon && <Icon className="w-3.5 h-3.5" />} {label}
     </button>

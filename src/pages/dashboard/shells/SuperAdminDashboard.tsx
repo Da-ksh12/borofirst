@@ -1,285 +1,297 @@
 /**
- * SuperAdmin Dashboard — full system overview.
+ * Super Admin dashboard.
  *
- * Wired to live sources in the Stabilization Sprint (BUG-06). Two tiles remain
- * intentionally empty; see the note above the KPI array.
+ * Every number on this page has a defined source (see docs/ui-redesign/NUMBERS.md):
+ *
+ *   Total leads            leads (non-deleted); change = last 4 weeks vs the 4 before
+ *   Disbursed this month   finance_dashboard().disbursed_amount, month to date
+ *   Commissions due        finance_dashboard().pending_commission
+ *   Pending payouts        finance_dashboard().pending_payout
+ *   Active users/partners  users.status / partners.status
+ *   Awaiting bank login    banking_dashboard().pending_submission
+ *   Open lender queries    banking_dashboard().open_queries
+ *   Partner onboarding     onboarding_dashboard()      (0078)
+ *   Recruitment            hr_dashboard()              (0079)
+ *   Monthly disbursements  disbursements.amount by disbursed_on, 6 calendar months
+ *
+ * Tiles that never had a defensible definition (Transactions, KYC Approved,
+ * System Uptime, Alerts Today) were removed rather than faked. A value still
+ * loading shows a shimmer, a value that cannot be computed shows "—" — neither
+ * is ever drawn as a zero.
  */
-import { motion } from "motion/react";
 import { Link } from "react-router-dom";
 import {
-  Target, Users, CreditCard, TrendingUp, FileCheck, Banknote,
-  Building2, BarChart3, Shield, Activity, Bell, UserPlus, FileText,
-  Download, InboxIcon, ArrowRight, Handshake, ClipboardList, UserCog,
+  Banknote, Briefcase, Building2, ClipboardCheck, Download, FileCheck, Handshake,
+  History, Landmark, MessagesSquare, Target, UserPlus, Users, Wallet,
 } from "lucide-react";
-import {
-  KpiCard, SectionHeader, ChartPlaceholder, TablePlaceholder,
-  FilterBar, QuickAction, DarkStatCard, OperationalPanel, AttentionPanel,
-} from "@/components/dashboard/DashboardPrimitives.tsx";
-import { exportMetrics } from "@/lib/export.ts";
-import { notify } from "@/lib/toast.ts";
-import { useLeadStats } from "@/data/leads.ts";
-import { useUserStats, useRolesCount, useActiveSessionsCount } from "@/data/users.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { useAuthContext } from "@/hooks/use-iam.ts";
+import { useLeadStats, useLeads } from "@/data/leads.ts";
+import { useUserStats } from "@/data/users.ts";
 import { useFinanceDashboard } from "@/data/finance.ts";
 import { useBankingDashboard } from "@/data/queues.ts";
 import { usePartnerStats } from "@/data/partners.ts";
 import { useAttentionSummary } from "@/data/attention.ts";
-import { formatNumber, formatCurrencyCompact } from "@/data/client.ts";
+import { useActivityLog } from "@/data/activity-log.ts";
+import { useKycQueue } from "@/data/kyc.ts";
+import { useOnboardingDashboard } from "@/data/onboarding.ts";
+import { useHrDashboard } from "@/data/hr-recruitment.ts";
+import { useCreatedTrend, useMonthlyDisbursements } from "@/data/trends.ts";
+import { formatCurrencyCompact, formatNumber } from "@/data/client.ts";
 import { useRealtime, useRealtimeTables } from "@/realtime/hooks.ts";
+import { exportMetrics } from "@/lib/export.ts";
+import { notify } from "@/lib/toast.ts";
+import { Reveal } from "@/components/motion/primitives.tsx";
+import { useCanExport } from "@/permissions/exports.ts";
+import {
+  AttentionRow, BarList, Empty, Feed, KpiTile, MonthBars, Panel, SegmentStrip, timeAgo,
+} from "@/components/dashboard/kit.tsx";
 
-// BUG-06: this array carried labels and colours but no values, so all eight
-// tiles rendered "No data yet" permanently. Each now reads a live source.
-//
-// Two tiles are deliberately left without one. "Transactions" and "KYC
-// Approved" have no function that means what the label says — inventing a
-// query to fill them would put a number on screen that nobody could defend.
-// They keep the honest empty state until the metric is defined.
-//
-// "System Uptime" and "Alerts Today" (below) are the same situation: there is
-// no uptime-monitoring table and no definition of what counts as an "alert"
-// anywhere in the schema. "Active Sessions" and "Roles Defined" DO have real,
-// unambiguous sources (`user_sessions.ended_at is null`, `roles.is_active`)
-// and are wired below.
+const LEAD_GROUPS = [
+  { label: "New & assigned", statuses: ["new", "assigned"], color: "var(--chart-3)" },
+  { label: "In contact", statuses: ["contacted", "follow_up", "interested"], color: "var(--chart-1)" },
+  { label: "Documents & credit", statuses: ["documents_pending", "documents_received", "credit_review"], color: "var(--chart-4)" },
+  { label: "Login & sanction", statuses: ["login_ready", "logged_in", "sanctioned"], color: "var(--chart-5)" },
+  { label: "Disbursed", statuses: ["disbursed"], color: "var(--chart-2)" },
+  { label: "Closed", statuses: ["closed"], color: "var(--muted-foreground)" },
+  { label: "Lost / rejected", statuses: ["lost", "rejected"], color: "var(--destructive)" },
+];
+
+/** undefined = loading, null = unavailable, number = the value. */
+function pick<T>(q: { isLoading: boolean; isError: boolean; data?: T }, f: (d: T) => number | null | undefined): number | null | undefined {
+  if (q.isError) return null;
+  if (q.isLoading || q.data === undefined) return undefined;
+  const v = f(q.data);
+  return v === undefined ? null : v;
+}
+
+const humanize = (code: string) => {
+  const t = code.replace(/[._]/g, " ").trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
 
 export default function SuperAdminDashboard() {
   useRealtime("dashboard");
+  useRealtime("onboarding");
+  useRealtime("hrRecruitment");
   useRealtimeTables(["roles", "role_permissions"]);
+
+  const ctx = useAuthContext();
   const leadStats = useLeadStats();
+  const trend = useCreatedTrend("leads");
   const userStats = useUserStats();
   const finance = useFinanceDashboard();
   const banking = useBankingDashboard();
-  const rolesCount = useRolesCount();
-  const activeSessions = useActiveSessionsCount();
   const partnerStats = usePartnerStats();
   const attention = useAttentionSummary();
+  const onboarding = useOnboardingDashboard();
+  const hr = useHrDashboard();
+  const monthly = useMonthlyDisbursements();
+  const recentLeads = useLeads({ limit: 5 });
+  const activity = useActivityLog({ limit: 6 });
+  const kyc = useKycQueue(undefined, 50);
 
-  const ATTENTION_ITEMS = [
-    { label: "Pending partner approvals", count: partnerStats.data?.pending ?? 0,
-      href: "/partners", icon: Handshake, iconColor: "oklch(0.65 0.14 65)" },
-    { label: "Unassigned leads", count: attention.data?.unassignedLeads ?? 0,
-      href: "/leads", icon: Target, iconColor: "oklch(0.42 0.18 245)" },
-    { label: "Overdue tasks", count: attention.data?.overdueTasks ?? 0,
-      href: "/tasks", icon: ClipboardList, iconColor: "oklch(0.55 0.18 30)" },
+  const first = ctx?.user.full_name.split(" ")[0] ?? "there";
+  const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+
+  const groups = LEAD_GROUPS.map((g) => ({
+    label: g.label,
+    color: g.color,
+    value: g.statuses.reduce((n, s) => n + (leadStats.data?.[s] ?? 0), 0),
+  })).filter((g) => g.value > 0);
+
+  const kyc_pending = (kyc.data ?? []).filter((r) => r.status === "submitted" || r.status === "under_review").slice(0, 5);
+
+  const attentionItems = [
+    { label: "partner applications to move on", count: onboarding.data ? onboarding.data.pending_reviews + onboarding.data.clarification : undefined, to: "/team/partner-onboarding" },
+    { label: "manpower requests in approval", count: hr.data?.requests_open, to: "/hr/recruitment" },
+    { label: "unassigned leads", count: attention.data?.unassignedLeads, to: "/leads" },
+    { label: "overdue tasks", count: attention.data?.overdueTasks, to: "/tasks" },
   ];
-  const attentionLoading = partnerStats.isLoading || attention.isLoading;
+  const attentionLoading = attention.isLoading;
 
-  // DarkStatCard treats `value` as falsy-checked (`value ? … : skeleton`), so
-  // a genuine zero must arrive as the non-empty string "0", not the number 0
-  // — formatNumber() always returns a string, which is what makes this safe.
-  const DARK_STATS = [
-    { label: "System Uptime",   icon: Activity, value: undefined },
-    { label: "Active Sessions", icon: Users,
-      value: activeSessions.isLoading ? undefined : formatNumber(activeSessions.data) },
-    { label: "Alerts Today",    icon: Bell,     value: undefined },
-    { label: "Roles Defined",   icon: Shield,
-      value: rolesCount.isLoading ? undefined : formatNumber(rolesCount.data) },
-  ];
-
-  const KPIs = [
-    { label: "Total Leads", icon: Target, color: "oklch(0.42 0.18 245)",
-      value: leadStats.isLoading ? undefined : formatNumber(leadStats.data?.total) },
-    { label: "Active Users", icon: Users, color: "oklch(0.54 0.15 155)",
-      value: userStats.isLoading ? undefined : formatNumber(userStats.data?.active),
-      sub: userStats.data ? `${formatNumber(userStats.data.total)} total` : undefined },
-    { label: "Disbursed (₹)", icon: TrendingUp, color: "oklch(0.38 0.12 245)",
-      value: finance.isLoading ? undefined : formatCurrencyCompact(finance.data?.disbursed_amount) },
-    { label: "Transactions", icon: CreditCard, color: "oklch(0.60 0.10 220)" },
-    { label: "KYC Approved", icon: FileCheck, color: "oklch(0.50 0.14 260)" },
-    { label: "Pending Payouts", icon: Banknote, color: "oklch(0.65 0.14 65)",
-      value: finance.isLoading ? undefined : formatCurrencyCompact(finance.data?.pending_payout),
-      sub: finance.data ? `${formatNumber(finance.data.pending_payout_count)} in queue` : undefined },
-    { label: "Bank Processes", icon: Building2, color: "oklch(0.38 0.12 245)",
-      value: banking.isLoading ? undefined : formatNumber(banking.data?.pending_submission) },
-    { label: "Commissions Due", icon: BarChart3, color: "oklch(0.54 0.15 155)",
-      value: finance.isLoading ? undefined : formatCurrencyCompact(finance.data?.pending_commission),
-      sub: finance.data ? `${formatNumber(finance.data.pending_commission_count)} pending` : undefined },
-  ];
-
-  // The Export button used to have no handler at all. It exports exactly what
-  // is on screen — a tile with no value exports blank, not 0, so "not
-  // measured" does not silently become "zero" in a spreadsheet.
+  const canExport = useCanExport();
   const handleExport = () => {
-    const rows = KPIs.map((k) => ({
-      metric: k.label,
-      value: k.value ?? "",
-      detail: k.sub ?? "",
-    }));
+    const rows = [
+      ["Total leads", leadStats.data?.total],
+      ["Disbursed this month (₹)", finance.data?.disbursed_amount],
+      ["Commissions due (₹)", finance.data?.pending_commission],
+      ["Pending payouts (₹)", finance.data?.pending_payout],
+      ["Active users", userStats.data?.active],
+      ["Active partners", partnerStats.data?.active],
+      ["Awaiting bank login", banking.data?.pending_submission],
+      ["Open lender queries", banking.data?.open_queries],
+    ].map(([metric, value]) => ({ metric: String(metric), value: value === undefined ? "" : String(value), detail: "" }));
     exportMetrics(rows, "system-overview");
     notify.success("Export ready", `${rows.length} metrics downloaded`);
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] mx-auto">
-      <SectionHeader
-        title="System Overview"
-        subtitle="Complete operational visibility across leads, users, and financial flows."
-        delay={0}
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={handleExport}
-              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer">
-              <Download className="w-3.5 h-3.5" /> Export
-            </button>
-            <Link
-              to="/leads"
-              className="flex items-center gap-1.5 text-xs font-semibold text-white px-3 py-1.5 rounded-lg cursor-pointer"
-              style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}
-            >
-              <Target className="w-3.5 h-3.5" /> View Leads
-            </Link>
-          </>
-        }
-      />
-
-      {/* KPI Grid — all empty */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-        {KPIs.map((k, i) => (
-          <KpiCard key={k.label} {...k} iconColor={k.color} delay={0.04 * i} />
-        ))}
-      </div>
-
-      {/* Needs Your Attention — real, actionable items, not a static empty state */}
-      <AttentionPanel
-        title="Needs Your Attention"
-        subtitle="Items waiting on a decision"
-        items={ATTENTION_ITEMS}
-        isLoading={attentionLoading}
-        delay={0.15}
-      />
-
-      {/* Lead Pipeline + Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Lead pipeline — empty state */}
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, delay: 0.2 }}
-          className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5"
-        >
-          <div className="flex items-center justify-between mb-4">
+    <div className="paper-grain min-h-full">
+      <div className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6 lg:p-8">
+        {/* Hero */}
+        <Reveal index={0}>
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-sm font-bold text-slate-800">Lead Pipeline</p>
-              <p className="text-xs text-slate-500">Status distribution across all stages</p>
+              <p className="text-sm font-medium text-muted-foreground">{today}</p>
+              <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-foreground sm:text-[1.9rem]">
+                {greeting()}, {first}
+              </h1>
             </div>
-            <Link to="/leads" className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
-              View all <ArrowRight className="w-3 h-3" />
-            </Link>
-          </div>
-          <div className="flex flex-col items-center py-10">
-            <div className="w-11 h-11 rounded-2xl bg-secondary flex items-center justify-center mb-3">
-              <InboxIcon className="w-5 h-5 text-muted-foreground" />
+            <div className="flex items-center gap-2">
+              {canExport && (<Button variant="outline" size="sm" onClick={handleExport} className="gap-1.5">
+                <Download className="size-3.5" aria-hidden="true" /> Export
+              </Button>)}
+              <Button asChild size="sm" className="gap-1.5">
+                <Link to="/leads"><Target className="size-3.5" aria-hidden="true" /> View leads</Link>
+              </Button>
             </div>
-            <p className="text-sm font-semibold text-foreground mb-1">No leads available yet</p>
-            <p className="text-xs text-muted-foreground text-center max-w-[220px]">
-              Once leads are created, the pipeline stages will appear here.
-            </p>
           </div>
-        </motion.div>
-        <ChartPlaceholder title="Lead Status Distribution" subtitle="Current pipeline" type="donut" height="h-auto" delay={0.25} />
-      </div>
+        </Reveal>
 
-      {/* Charts row */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartPlaceholder title="Monthly Disbursements" subtitle="Loan disbursals over time" type="bar" height="h-48" delay={0.28} />
-        <ChartPlaceholder title="Revenue Trend" subtitle="Income & commission flow" type="area" height="h-48" delay={0.3} />
-      </div>
-
-      {/* Dark stat row */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {DARK_STATS.map((s, i) => (
-          <DarkStatCard key={s.label} {...s} delay={0.35 + i * 0.05} />
-        ))}
-      </div>
-
-      {/* Activity + Verifications */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <OperationalPanel
-          title="Recent Activity"
-          subtitle="System-wide operational events"
-          message="No recent activities"
-          detail="System events, lead updates, and user actions will appear here."
-          icon={Activity}
-          iconColor="oklch(0.42 0.18 245)"
-          delay={0.4}
-          actions={<Link to="/activity" className="text-xs text-blue-600 hover:text-blue-800 cursor-pointer">View all</Link>}
-        />
-        <OperationalPanel
-          title="Pending Verifications"
-          subtitle="KYC and document review queue"
-          message="Verification queue is empty"
-          detail="KYC and document verification requests will appear here when submitted."
-          icon={FileCheck}
-          iconColor="oklch(0.54 0.15 155)"
-          delay={0.44}
-          actions={
-            <Link to="/kyc" className="text-xs text-blue-600 hover:text-blue-800 cursor-pointer flex items-center gap-1">
-              KYC Queue <ArrowRight className="w-3 h-3" />
-            </Link>
-          }
-        />
-      </div>
-
-      {/* Tables */}
-      <FilterBar filters={["All", "Today", "This Week", "This Month", "Custom"]} delay={0.5} />
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <TablePlaceholder
-          title="Recent Leads"
-          subtitle="Latest lead submissions"
-          columns={["Lead", "Product", "Amount", "Status", "Assigned", "Date"]}
-          emptyMessage="No leads available yet"
-          emptyDetail="Leads will appear here once created or assigned."
-          delay={0.52}
-          actions={
-            <Link to="/leads" className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
-              All Leads <ArrowRight className="w-3 h-3" />
-            </Link>
-          }
-        />
-        <TablePlaceholder
-          title="Recent Documents"
-          subtitle="Latest uploads pending review"
-          columns={["Document", "Owner", "Category", "Size", "Status"]}
-          emptyMessage="No documents uploaded yet"
-          emptyDetail="Document submissions will appear here once uploaded by users."
-          delay={0.55}
-          actions={
-            <Link to="/documents" className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
-              All Docs <ArrowRight className="w-3 h-3" />
-            </Link>
-          }
-        />
-      </div>
-
-      {/* Quick Actions */}
-      <motion.div
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.58 }}
-        className="rounded-2xl p-5"
-        style={{ background: "oklch(1 0 0)", border: "1px solid oklch(0.89 0.015 230)" }}
-      >
-        <p className="text-sm font-semibold text-foreground mb-4">Quick Actions</p>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          {[
-            { icon: UserPlus,  label: "New Application", iconColor: "oklch(0.42 0.18 245)", href: "/onboarding/customer" },
-            { icon: Target,    label: "Add Lead",         iconColor: "oklch(0.38 0.12 245)", href: "/leads" },
-            { icon: FileCheck, label: "Review KYC",       iconColor: "oklch(0.54 0.15 155)", href: "/kyc" },
-            { icon: FileText,  label: "Documents",        iconColor: "oklch(0.50 0.14 260)", href: "/documents" },
-            { icon: Banknote,  label: "Payouts",          iconColor: "oklch(0.65 0.14 65)",  href: "/payouts" },
-            { icon: BarChart3, label: "Reports",          iconColor: "oklch(0.70 0.12 175)", href: "/reports" },
-            { icon: UserCog,   label: "Create User",      iconColor: "oklch(0.38 0.12 245)", href: "/users" },
-            { icon: Shield,    label: "Manage Roles",     iconColor: "oklch(0.48 0.16 290)", href: "/roles" },
-            { icon: Handshake, label: "Review Partners",  iconColor: "oklch(0.65 0.14 65)",  href: "/partners" },
-            { icon: Activity,  label: "Activity Logs",    iconColor: "oklch(0.55 0.04 240)", href: "/activity" },
-          ].map((a) => (
-            <Link key={a.label} to={a.href}>
-              <QuickAction icon={a.icon} label={a.label} iconColor={a.iconColor} />
-            </Link>
-          ))}
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Needs you now</p>
+          <AttentionRow items={attentionItems} loading={attentionLoading} />
         </div>
-      </motion.div>
+
+        {/* Headline numbers */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <KpiTile index={1} label="Total leads" icon={Target} to="/leads"
+            value={pick(leadStats, (d) => d.total)} change={trend.data?.changePct}
+            sub={trend.data?.changePct == null ? (trend.data ? "not enough history to compare" : undefined) : "vs the previous 4 weeks"}
+            series={trend.data?.weekly} />
+          <KpiTile index={2} label="Disbursed this month" icon={Landmark} to="/bank/disbursement"
+            value={pick(finance, (d) => d.disbursed_amount)} format={formatCurrencyCompact} sub="month to date" />
+          <KpiTile index={3} label="Commissions due" icon={Banknote} to="/commissions"
+            value={pick(finance, (d) => d.pending_commission)} format={formatCurrencyCompact}
+            sub={finance.data ? `${formatNumber(finance.data.pending_commission_count)} awaiting approval` : undefined} />
+          <KpiTile index={4} label="Pending payouts" icon={Wallet} to="/payouts"
+            value={pick(finance, (d) => d.pending_payout)} format={formatCurrencyCompact}
+            sub={finance.data ? `${formatNumber(finance.data.pending_payout_count)} in the queue` : undefined} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <KpiTile index={5} label="Active users" icon={Users} to="/users" value={pick(userStats, (d) => d.active)}
+            sub={userStats.data ? `${formatNumber(userStats.data.total)} accounts in total` : undefined} />
+          <KpiTile index={6} label="Active partners" icon={Handshake} to="/partners" value={pick(partnerStats, (d) => d.active)}
+            sub={partnerStats.data ? `${formatNumber(partnerStats.data.pending)} still onboarding` : undefined} />
+          <KpiTile index={7} label="Awaiting bank login" icon={Building2} to="/bank-process" value={pick(banking, (d) => d.pending_submission)} />
+          <KpiTile index={8} label="Open lender queries" icon={MessagesSquare} to="/bank-process" goodWhenDown value={pick(banking, (d) => d.open_queries)} />
+        </div>
+
+        {/* Pipeline + money */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <Panel index={9} className="lg:col-span-3" title="Where leads are now" sub="Every open lead, by stage" action={{ label: "All leads", to: "/leads" }}>
+            {leadStats.isLoading ? (
+              <div className="space-y-3" aria-hidden="true">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="bf-skeleton-inline h-3 rounded-full" />)}</div>
+            ) : groups.length ? (
+              <BarList rows={groups.map((g) => ({ ...g, value: g.value, to: "/leads" }))} />
+            ) : (
+              <Empty icon={Target} title="No leads yet" hint="They appear here as soon as the first lead is created." />
+            )}
+          </Panel>
+          <Panel index={10} className="lg:col-span-2" title="Disbursed per month" sub="Last 6 months, all lenders">
+            {monthly.isLoading ? (
+              <div className="bf-skeleton-inline h-40 rounded-lg" aria-hidden="true" />
+            ) : monthly.data && monthly.data.some((p) => p.amount > 0) ? (
+              <MonthBars points={monthly.data} format={formatCurrencyCompact} />
+            ) : (
+              <Empty icon={Landmark} title="No disbursements yet" hint="Each disbursement recorded by the banking team is added here." />
+            )}
+          </Panel>
+        </div>
+
+        {/* Partners + hiring */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          {!onboarding.isError && (
+            <Panel index={11} className="lg:col-span-3" title="Partner onboarding" sub="Where every application is right now" action={{ label: "Open queue", to: "/team/partner-onboarding" }}>
+              {onboarding.data ? (
+                <SegmentStrip
+                  segments={[
+                    { label: "Drafts", value: onboarding.data.draft },
+                    { label: "In verification", value: onboarding.data.in_verification, to: "/team/partner-onboarding" },
+                    { label: "Review & approval", value: onboarding.data.pending_reviews, to: "/team/partner-onboarding", hot: true },
+                    { label: "Agreement & joining", value: onboarding.data.pending_agreements, to: "/team/partner-onboarding" },
+                    { label: "Need clarification", value: onboarding.data.clarification, to: "/team/partner-onboarding", hot: true },
+                    { label: "Active partners", value: onboarding.data.active },
+                  ]}
+                />
+              ) : (
+                <div className="bf-skeleton-inline h-16 rounded-lg" aria-hidden="true" />
+              )}
+            </Panel>
+          )}
+          {!hr.isError && (
+            <Panel index={12} className={onboarding.isError ? "lg:col-span-5" : "lg:col-span-2"} title="Recruitment" sub="Branch hiring pipeline" action={{ label: "Open", to: "/hr/recruitment" }}>
+              {hr.data ? (
+                <SegmentStrip
+                  segments={[
+                    { label: "Requests in approval", value: hr.data.requests_open, to: "/hr/recruitment", hot: true },
+                    { label: "Open vacancies", value: hr.data.vacancies_open, to: "/hr/recruitment" },
+                    { label: "Candidates in pipeline", value: hr.data.in_pipeline, to: "/hr/recruitment" },
+                    { label: "Hired", value: hr.data.active },
+                  ]}
+                />
+              ) : (
+                <div className="bf-skeleton-inline h-16 rounded-lg" aria-hidden="true" />
+              )}
+            </Panel>
+          )}
+        </div>
+
+        {/* Activity */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Panel index={13} title="Recent activity" sub="Across the whole system" action={{ label: "Audit log", to: "/activity" }}>
+            {activity.isLoading ? (
+              <div className="space-y-4" aria-hidden="true">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="bf-skeleton-inline h-9 rounded-md" />)}</div>
+            ) : (activity.data ?? []).length ? (
+              <Feed items={(activity.data ?? []).map((e) => ({ id: e.id, title: humanize(e.event_code), meta: `${e.actor_name ?? e.actor_role ?? "System"} · ${timeAgo(e.occurred_at)}` }))} />
+            ) : (
+              <Empty icon={History} title="No activity yet" />
+            )}
+          </Panel>
+          <Panel index={14} title="Latest leads" sub="Most recent submissions" action={{ label: "View all", to: "/leads" }}>
+            {recentLeads.isLoading ? (
+              <div className="space-y-4" aria-hidden="true">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="bf-skeleton-inline h-9 rounded-md" />)}</div>
+            ) : (recentLeads.data ?? []).length ? (
+              <Feed items={(recentLeads.data ?? []).slice(0, 5).map((l) => ({ id: l.id, title: `${l.first_name} ${l.last_name ?? ""}`.trim(), meta: `${l.lead_number} · ${(l.status ?? "new").replace(/_/g, " ")} · ${timeAgo(l.created_at)}`, to: `/leads?lead=${l.id}` }))} />
+            ) : (
+              <Empty icon={Target} title="No leads yet" />
+            )}
+          </Panel>
+          <Panel index={15} title="Waiting for KYC review" sub="Submitted, not yet decided" action={{ label: "KYC queue", to: "/kyc" }}>
+            {kyc.isLoading ? (
+              <div className="space-y-4" aria-hidden="true">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="bf-skeleton-inline h-9 rounded-md" />)}</div>
+            ) : kyc_pending.length ? (
+              <Feed items={kyc_pending.map((r) => ({ id: r.id, title: r.customer_name, meta: `${r.customer_code} · ${r.status.replace(/_/g, " ")}`, to: "/kyc" }))} />
+            ) : (
+              <Empty icon={FileCheck} title="Nothing waiting" hint="KYC submissions that need a decision show up here." />
+            )}
+          </Panel>
+        </div>
+
+        {/* Shortcuts */}
+        <Reveal index={16}>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { to: "/users", icon: UserPlus, label: "Add a user" },
+              { to: "/team/partner-onboarding", icon: ClipboardCheck, label: "Review partners" },
+              { to: "/hr/recruitment", icon: Briefcase, label: "Recruitment" },
+              { to: "/activity", icon: History, label: "Audit log" },
+            ].map((a) => (
+              <Link key={a.to} to={a.to} className="group inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-[13px] font-medium text-foreground transition-[transform,box-shadow,background-color] duration-200 hover:-translate-y-0.5 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-md">
+                <a.icon className="size-4 text-primary transition-colors group-hover:text-sidebar-primary" aria-hidden="true" />
+                {a.label}
+              </Link>
+            ))}
+          </div>
+        </Reveal>
+      </div>
     </div>
   );
 }

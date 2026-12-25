@@ -1,4 +1,5 @@
 import { motion } from "motion/react";
+import { Link } from "react-router-dom";
 import { SignInButton } from "@/components/ui/signin.tsx";
 import { Authenticated, Unauthenticated } from "@/providers/auth-gates.tsx";
 import { ArrowRight, Menu, X } from "lucide-react";
@@ -52,12 +53,23 @@ export default function LandingNav() {
 
         {/* Right actions */}
         <div className="hidden md:flex items-center gap-3">
-          <a
-            href="#track"
-            className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            Track Application
-          </a>
+          <Unauthenticated>
+            <SignInButton
+              variant="ghost"
+              showIcon={false}
+              signInText="Track Application"
+              aria-label="Track Application"
+              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer h-auto p-0"
+            />
+          </Unauthenticated>
+          <Authenticated>
+            <Link
+              to="/my-applications"
+              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            >
+              Track Application
+            </Link>
+          </Authenticated>
           <Unauthenticated>
             <SignInButton
               className="h-9 px-5 text-sm font-semibold rounded-xl cursor-pointer"
@@ -74,8 +86,8 @@ export default function LandingNav() {
             </SignInButton>
           </Unauthenticated>
           <Authenticated>
-            <a
-              href="/dashboard"
+            <Link
+              to="/dashboard"
               className="h-9 px-5 text-sm font-semibold rounded-xl flex items-center gap-1.5 cursor-pointer"
               style={{
                 background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))",
@@ -83,7 +95,7 @@ export default function LandingNav() {
               }}
             >
               Dashboard <ArrowRight className="w-3.5 h-3.5" />
-            </a>
+            </Link>
           </Authenticated>
         </div>
 
@@ -122,9 +134,9 @@ export default function LandingNav() {
               </SignInButton>
             </Unauthenticated>
             <Authenticated>
-              <a href="/dashboard" className="block w-full text-center h-11 leading-[44px] text-sm font-semibold rounded-xl" style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))", color: "white" }}>
+              <Link to="/dashboard" className="block w-full text-center h-11 leading-[44px] text-sm font-semibold rounded-xl" style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))", color: "white" }}>
                 Go to Dashboard
-              </a>
+              </Link>
             </Authenticated>
           </div>
         </motion.div>

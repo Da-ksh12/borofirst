@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { Spinner } from "@/components/ui/spinner.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { useSupabaseAuth } from "@/hooks/use-supabase-auth.ts";
@@ -28,10 +29,23 @@ function readAuthError(): string | null {
   return description ?? code;
 }
 
+/**
+ * `type=recovery` marks a password-reset link. Landing a recovered session on
+ * the dashboard would let the flow quietly finish without the one thing it
+ * exists for — the user setting a new password — so this sends it to Settings
+ * instead, where "Change Password" is real (src/pages/settings/page.tsx).
+ */
+function isRecoveryLink(): boolean {
+  const fromQuery = new URLSearchParams(window.location.search);
+  const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return (fromQuery.get("type") ?? fromHash.get("type")) === "recovery";
+}
+
 export default function AuthCallback() {
   const navigate = useNavigate();
   const { status } = useSupabaseAuth();
   const [error] = useState<string | null>(() => readAuthError());
+  const [recovery] = useState<boolean>(() => isRecoveryLink());
   const [timedOut, setTimedOut] = useState(false);
 
   const goHome = useCallback(() => navigate("/", { replace: true }), [navigate]);
@@ -39,9 +53,14 @@ export default function AuthCallback() {
   useEffect(() => {
     if (error) return;
     if (status === "authenticated") {
-      navigate("/dashboard", { replace: true });
+      if (recovery) {
+        toast.info("Set a new password to finish resetting your account.");
+        navigate("/settings", { replace: true });
+      } else {
+        navigate("/dashboard", { replace: true });
+      }
     }
-  }, [status, error, navigate]);
+  }, [status, error, recovery, navigate]);
 
   // A callback that never resolves would otherwise spin forever. Most often
   // this means the link was already used, or has expired.

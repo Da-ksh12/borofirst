@@ -20,7 +20,7 @@ import {
   Upload, ListChecks, Activity, Workflow, Shuffle, FilePlus, FileClock,
   Calculator, Hourglass, Building2, Briefcase, TrendingUp, UserCircle,
   LifeBuoy, FileCheck, GitMerge, HeartHandshake, ShoppingBag, UserCheck,
-  Circle,
+  Circle, Crosshair, ClipboardCheck, UserPlus, Network, UserSquare2, UsersRound, Scale, IdCard,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,7 +31,7 @@ const ICONS: Record<string, LucideIcon> = {
   Upload, ListChecks, Activity, Workflow, Shuffle, FilePlus, FileClock,
   Calculator, Hourglass, Building2, Briefcase, TrendingUp, UserCircle,
   LifeBuoy, FileCheck, GitMerge, HeartHandshake, ShoppingBag, UserCheck,
-  Circle,
+  Circle, Crosshair, ClipboardCheck, UserPlus, Network, UserSquare2, UsersRound, Scale, IdCard,
 };
 
 export function navIcon(name: string): LucideIcon {

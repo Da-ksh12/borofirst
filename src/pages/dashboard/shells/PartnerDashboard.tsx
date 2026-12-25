@@ -1,14 +1,14 @@
 import { Link } from "react-router-dom";
 import { useCommissionStats } from "@/data/commissions.ts";
 import { usePayoutStats } from "@/data/payouts.ts";
-import { useLeadStats } from "@/data/leads.ts";
+import { useLeadStats, useLeads } from "@/data/leads.ts";
 import {
   Handshake, Target, Banknote, PiggyBank, Download, Plus, BarChart3,
   Receipt, HeartHandshake, ArrowRight, TrendingUp, CheckCircle,
 } from "lucide-react";
 import {
   KpiCard, SectionHeader, ChartPlaceholder, TablePlaceholder,
-  QuickAction, OperationalPanel,
+  QuickAction, OperationalPanel, StatusBadge,
 } from "@/components/dashboard/DashboardPrimitives.tsx";
 import { motion } from "motion/react";
 import { exportMetrics } from "@/lib/export.ts";
@@ -16,6 +16,7 @@ import { notify } from "@/lib/toast.ts";
 import { Clock } from "lucide-react";
 import { useRealtime } from "@/realtime/hooks.ts";
 
+import { useCanExport } from "@/permissions/exports.ts";
 function fmt(amount: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
 }
@@ -34,9 +35,11 @@ export default function PartnerDashboard() {
   const { data: commStats } = useCommissionStats();
   const { data: payStats } = usePayoutStats();
   const { data: leadStats } = useLeadStats();
+  const myLeads = useLeads({ limit: 5 });
 
   // The Export button had no handler. It exports the partner's own figures —
   // RLS already scopes every query above, so there is nothing to filter here.
+  const canExport = useCanExport();
   const handleExport = () => {
     const rows = [
       { metric: "Leads submitted", value: String(leadStats?.total ?? 0) },
@@ -84,16 +87,16 @@ export default function PartnerDashboard() {
         subtitle="Submitted leads, commissions, and payout status."
         actions={
           <>
-            <button
+            {canExport && (<button
               type="button"
               onClick={handleExport}
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer">
               <Download className="w-3.5 h-3.5" /> Export
-            </button>
+            </button>)}
             <Link
               to="/onboarding/customer"
               className="flex items-center gap-1.5 text-xs font-semibold text-white px-3 py-1.5 rounded-lg cursor-pointer"
-              style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
             >
               <Plus className="w-3.5 h-3.5" /> Submit Lead
             </Link>
@@ -163,20 +166,54 @@ export default function PartnerDashboard() {
         <ChartPlaceholder title="Lead Outcomes" subtitle="Won vs Lost breakdown" type="donut" height="h-52" delay={0.35} />
       </div>
 
-      <OperationalPanel
-        title="Lead Status Updates"
-        subtitle="Progress of your submitted leads"
-        message="No leads submitted yet"
-        detail="Once you submit leads, their processing status will appear here in real time."
-        icon={Clock}
-        iconColor="oklch(0.38 0.12 245)"
-        delay={0.38}
-        actions={
-          <Link to="/partner-hub" className="text-xs font-semibold flex items-center gap-1 cursor-pointer" style={{ color: "oklch(0.65 0.14 65)" }}>
-            View My Leads <ArrowRight className="w-3 h-3" />
-          </Link>
-        }
-      />
+      {myLeads.data && myLeads.data.length > 0 ? (
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.38 }}
+          className="bg-card rounded-2xl border border-border shadow-sm p-5"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <p className="text-sm font-bold text-foreground">Lead Status Updates</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Progress of your submitted leads</p>
+            </div>
+            <Link to="/partner-hub" className="text-xs font-semibold flex items-center gap-1 cursor-pointer" style={{ color: "oklch(0.65 0.14 65)" }}>
+              View My Leads <ArrowRight className="w-3 h-3" />
+            </Link>
+          </div>
+          <div className="space-y-1.5">
+            {myLeads.data.map((l) => (
+              <Link
+                key={l.id}
+                to="/partner-hub"
+                className="flex items-center justify-between gap-3 p-3 rounded-xl hover:bg-secondary/70 transition-all cursor-pointer group"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{l.first_name} {l.last_name ?? ""}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{l.lead_number}</p>
+                </div>
+                {l.status && <StatusBadge status={l.status} />}
+              </Link>
+            ))}
+          </div>
+        </motion.div>
+      ) : (
+        <OperationalPanel
+          title="Lead Status Updates"
+          subtitle="Progress of your submitted leads"
+          message={myLeads.isLoading ? "Loading…" : "No leads submitted yet"}
+          detail={myLeads.isLoading ? undefined : "Once you submit leads, their processing status will appear here in real time."}
+          icon={Clock}
+          iconColor="oklch(0.38 0.12 245)"
+          delay={0.38}
+          actions={
+            <Link to="/partner-hub" className="text-xs font-semibold flex items-center gap-1 cursor-pointer" style={{ color: "oklch(0.65 0.14 65)" }}>
+              View My Leads <ArrowRight className="w-3 h-3" />
+            </Link>
+          }
+        />
+      )}
     </div>
   );
 }

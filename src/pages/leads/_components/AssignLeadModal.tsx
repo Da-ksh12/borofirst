@@ -16,17 +16,17 @@
  * decision client-side — `perms.can("leads","assign")` below only controls
  * whether the button is worth showing; the database still decides.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { motion, AnimatePresence } from "motion/react";
-import { X, UserCheck, AlertTriangle } from "lucide-react";
+import { UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
-import { Label } from "@/components/ui/label.tsx";
 import { Textarea } from "@/components/ui/textarea.tsx";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox.tsx";
+import { FormModal, FormFooter, FormError, Field } from "@/components/ui/form-modal.tsx";
 import { notify } from "@/lib/toast.ts";
+import { toAppError } from "@/lib/errors.ts";
 import { useAssignLead, type Lead } from "@/data/leads.ts";
 import { useManagers } from "@/data/users.ts";
 
@@ -45,16 +45,19 @@ type Props = {
 
 export default function AssignLeadModal({ lead, open, onClose }: Props) {
   const {
-    register,
-    handleSubmit,
-    setValue,
+    register, handleSubmit, setValue, reset,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<FormData>({ resolver: zodResolver(schema), defaultValues: { assigneeId: "", reason: "" } });
 
   const assign = useAssignLead();
   const employees = useManagers();
   const [serverError, setServerError] = useState<string | null>(null);
-  const [assigneeId, setAssigneeId] = useState<string | undefined>(undefined);
+  const [assigneeId, setAssigneeId] = useState("");
+
+  // Start clean every time the dialog opens — the previous pick used to linger.
+  useEffect(() => {
+    if (open) { reset({ assigneeId: "", reason: "" }); setAssigneeId(""); setServerError(null); }
+  }, [open, reset]);
 
   const candidates = (employees.data ?? []).filter((e) => e.id !== lead.assigned_to_id);
   const assigneeOptions: ComboboxOption[] = candidates.map((e) => ({
@@ -69,98 +72,59 @@ export default function AssignLeadModal({ lead, open, onClose }: Props) {
       await assign.mutateAsync({
         leadId: lead.id,
         assigneeId: data.assigneeId,
-        reason: data.reason,
+        reason: data.reason?.trim() || undefined,
       });
-      notify.success("Lead reassigned");
+      notify.success(lead.assigned_to_id ? "Lead reassigned" : "Lead assigned");
       onClose();
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Could not reassign lead";
-      setServerError(message);
+      setServerError(toAppError(e).message);
       notify.error(e, "Could not reassign lead");
     }
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm"
-            onClick={onClose}
+    <FormModal
+      open={open}
+      onClose={onClose}
+      busy={isSubmitting}
+      size="sm"
+      title={lead.assigned_to_id ? "Reassign Lead" : "Assign Lead"}
+      subtitle={lead.lead_number}
+      icon={UserCheck}
+    >
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
+        {serverError && <FormError>{serverError}</FormError>}
+
+        <Field
+          label="Assign to"
+          required
+          error={errors.assigneeId?.message}
+          hint={!employees.isLoading && assigneeOptions.length === 0 ? "No employees are available to assign to." : undefined}
+        >
+          <Combobox
+            options={assigneeOptions}
+            value={assigneeId}
+            onChange={(v) => { setAssigneeId(v); setValue("assigneeId", v, { shouldValidate: true }); }}
+            loading={employees.isLoading}
+            placeholder="Select an employee"
+            searchPlaceholder="Search employees…"
+            emptyText="No matching employees."
           />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
-          >
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md pointer-events-auto overflow-hidden">
-              <div className="px-6 py-4 flex items-center justify-between border-b border-slate-100"
-                style={{ background: "linear-gradient(135deg, oklch(0.97 0.01 245), white)" }}>
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center"
-                    style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}>
-                    <UserCheck className="w-4 h-4 text-white" />
-                  </div>
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-800">
-                      {lead.assigned_to_id ? "Reassign Lead" : "Assign Lead"}
-                    </h2>
-                    <p className="text-xs text-slate-500">{lead.lead_number}</p>
-                  </div>
-                </div>
-                <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
-                  <X className="w-4 h-4 text-slate-400" />
-                </button>
-              </div>
+        </Field>
 
-              <form onSubmit={handleSubmit(onSubmit)} className="p-6 space-y-4">
-                {serverError && (
-                  <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5 text-xs text-danger">
-                    <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{serverError}</span>
-                  </div>
-                )}
+        <Field label="Reason (optional)">
+          <Textarea {...register("reason")} className="min-h-16 text-sm" placeholder="Why is this being reassigned?" />
+        </Field>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Assign to *</Label>
-                  <Combobox
-                    options={assigneeOptions}
-                    value={assigneeId}
-                    onChange={(v) => { setAssigneeId(v); setValue("assigneeId", v, { shouldValidate: true }); }}
-                    loading={employees.isLoading}
-                    placeholder="Select an employee"
-                    searchPlaceholder="Search employees…"
-                    emptyText="No matching employees."
-                  />
-                  {errors.assigneeId && <p className="text-xs text-red-500">{errors.assigneeId.message}</p>}
-                </div>
-
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Reason (optional)</Label>
-                  <Textarea {...register("reason")} className="text-sm min-h-16" placeholder="Why is this being reassigned?" />
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <Button type="button" variant="outline" onClick={onClose} className="cursor-pointer flex-1" disabled={isSubmitting}>
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="flex-1 cursor-pointer"
-                    style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
-                  >
-                    {isSubmitting ? "Assigning…" : "Confirm"}
-                  </Button>
-                </div>
-              </form>
-            </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+        <FormFooter>
+          <Button type="button" variant="outline" onClick={onClose} className="flex-1 cursor-pointer" disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={isSubmitting} className="flex-1 cursor-pointer">
+            {isSubmitting ? "Assigning…" : "Confirm"}
+          </Button>
+        </FormFooter>
+      </form>
+    </FormModal>
   );
 }

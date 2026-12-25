@@ -7,7 +7,7 @@
  * RC-4 and `bank/approvals/page.tsx` for the reference pattern.
  */
 import { useState } from "react";
-import { ListChecks, Download } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -15,19 +15,25 @@ import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
 import { StatGridSkeleton } from "@/components/ui/skeleton.tsx";
 import { StatCard } from "@/components/StatCard.tsx";
 import { ScopeTabs } from "@/components/ScopeTabs.tsx";
+import { usePermissions } from "@/hooks/use-iam.ts";
+import { BankingRowActions, waiting } from "@/pages/bank/_components/BankingActions.tsx";
 import { useRealtime } from "@/realtime/hooks.ts";
 import { useBankingQueue, useBankingDashboard, type BankingQueueRow } from "@/data/queues.ts";
 import { formatCurrency } from "@/data/client.ts";
 
+/** Scopes accepted by `banking_queue(p_scope, …)` — anything else returns every file. */
 const SCOPES = [
-  { id: "pending", label: "Ready for Bank" },
+  { id: "pending_submission", label: "Ready for Bank" },
   { id: "mine", label: "Mine" },
-  { id: "department", label: "All" },
+  { id: "all", label: "All files" },
 ];
 
 export default function BankEligiblePage() {
+  const perms = usePermissions();
+  const canEdit = perms.isSuperAdmin || perms.can("banking", "edit");
+  const canApprove = perms.isSuperAdmin || perms.can("banking", "approve");
   useRealtime("banking");
-  const [scope, setScope] = useState("pending");
+  const [scope, setScope] = useState("pending_submission");
   const queue = useBankingQueue(scope, 200);
   const dashboard = useBankingDashboard();
 
@@ -62,19 +68,15 @@ export default function BankEligiblePage() {
       cell: (r) => <Cell value={formatCurrency(r.sanctioned_amount)} />,
     },
     {
-      id: "days_pending",
-      header: "Waiting",
+      id: "waiting",
+      header: "Waiting / due",
       sortable: true,
       align: "right",
-      value: (r) => r.days_pending,
-      cell: (r) =>
-        r.days_pending === null ? (
-          <Cell value={null} />
-        ) : (
-          <span className={r.is_overdue ? "font-medium text-danger" : undefined}>
-            {r.days_pending.toFixed(0)}d
-          </span>
-        ),
+      value: (r) => waiting(r)?.n ?? null,
+      cell: (r) => {
+        const w = waiting(r);
+        return w ? <span className={w.overdue ? "font-medium text-danger" : undefined}>{w.label}</span> : <Cell value={null} />;
+      },
     },
     {
       id: "status",
@@ -94,14 +96,6 @@ export default function BankEligiblePage() {
         subtitle="Bank department — files that have cleared credit and are ready for bank login."
         icon={ListChecks}
         iconColor="oklch(0.42 0.18 245)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {dashboard.isLoading ? (
@@ -125,6 +119,7 @@ export default function BankEligiblePage() {
         error={queue.error as Error | null}
         onRetry={() => void queue.refetch()}
         caption="Eligible files queue"
+        rowActions={(r) => <BankingRowActions row={r} canEdit={canEdit} canApprove={canApprove} />}
         searchPlaceholder="Search by application, customer or lender…"
         exportFileName="eligible-files"
         emptyState={<PresetEmptyState preset="queue" />}

@@ -4,6 +4,7 @@
  * Webhook trigger placeholders included for Make.com integration.
  */
 import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,10 +25,12 @@ import {
 } from "@/components/ui/select.tsx";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils.ts";
-import { useSubmitOnboarding } from "@/data/leads.ts";
+import { useSubmitOnboarding, type OnboardingCapture } from "@/data/leads.ts";
 import { useUploadDocument, useDocumentTypes } from "@/data/documents.ts";
 import { useStates } from "@/data/geography.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { CUSTOMER_DOC_CODES } from "@/lib/customer-documents.ts";
+import { useAuthContext } from "@/hooks/use-iam.ts";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -51,21 +54,30 @@ const PRODUCTS = [
   { value: "Loan Against Property", label: "LAP", icon: Home, desc: "Against your property"          },
 ] as const;
 
-/**
- * Wizard document keys → seeded `document_types.code`
- * (0038_property_and_document_masters.sql).
- */
-const DOC_TYPE_CODE: Record<string, string> = {
-  identity: "AADHAAR",
-  aadhaar: "AADHAAR",
-  pan: "PAN",
-  income: "SALARY_SLIP",
-  bank_statement: "BANK_STATEMENT",
-  address: "ADDRESS_PROOF",
-  photo: "PHOTOGRAPH",
-};
-
 const STORAGE_KEY = "borofirst_onboarding_v2";
+
+/**
+ * `leads.city_id` is a foreign key into `cities`; the wizard collects a
+ * free-text city name with no lookup to resolve it against, so it has
+ * nowhere normalized to go and is kept as a raw capture (0068).
+ */
+function buildOnboardingCapture(d: Partial<FormData>): OnboardingCapture | undefined {
+  return d.city ? { city: d.city } : undefined;
+}
+
+/** Everything else the wizard collects now has a real, typed column (0068). */
+function buildNormalizedFields(d: Partial<FormData>) {
+  return {
+    date_of_birth: d.dob || null,
+    gender: d.gender || null,
+    requested_product_label: d.productType || null,
+    employment_type: d.employmentType || null,
+    employment_category: d.employmentCategory || null,
+    monthly_income: d.monthlyIncome ? Number(d.monthlyIncome) : null,
+    existing_emi: d.existingEmi ? Number(d.existingEmi) : null,
+    business_name: d.businessName || null,
+  };
+}
 
 // ── Schemas ──────────────────────────────────────────────────────────────────
 
@@ -146,6 +158,7 @@ export default function CustomerOnboardingPage() {
 
   const submitLead = useSubmitOnboarding();
   const upload = useUploadDocument();
+  const customerId = useAuthContext()?.customerId ?? undefined;
   const { data: docTypes } = useDocumentTypes();
 
   // Restore saved progress
@@ -167,9 +180,7 @@ export default function CustomerOnboardingPage() {
     const merged = { ...formData, ...data };
     setFormData(merged);
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ step, data: merged, leadId: draftLeadId }));
-    // Auto-save to the backend (fire and forget). Only the columns `leads`
-    // actually has — income, employment and KYC numbers belong to the
-    // `customers` record created on conversion, not to the enquiry.
+    // Auto-save to the backend (fire and forget) as each step completes.
     if (merged.firstName && merged.mobile) {
       void submitLead
         .mutateAsync({
@@ -183,6 +194,8 @@ export default function CustomerOnboardingPage() {
             property_location: merged.city ?? null,
             pan: merged.panNumber ?? null,
             state_id: merged.state ?? null,
+            ...buildNormalizedFields(merged),
+            onboarding_capture: buildOnboardingCapture(merged),
           },
         })
         .then(({ leadId }) => {
@@ -217,7 +230,6 @@ export default function CustomerOnboardingPage() {
     key: keyof DocFiles,
     file: File,
     title: string,
-    category: string,
   ) => {
     setDocFiles(prev => ({
       ...prev,
@@ -228,15 +240,14 @@ export default function CustomerOnboardingPage() {
       // Convex's three-step dance (get URL → POST → save record) collapses to
       // one call: the object goes to Storage and the metadata row is written,
       // with the object removed again if the row fails.
-      const docType =
-        docTypes?.find((t) => t.code === DOC_TYPE_CODE[category]) ??
-        docTypes?.find((t) => t.code === "OTHER");
-      if (!docType) throw new Error("Document types are not configured.");
+      const docType = docTypes?.find((t) => t.code === CUSTOMER_DOC_CODES[key]?.[0]);
+      if (!docType) throw new Error("This document type is not set up yet. Please contact Borofirst.");
 
       const docId = await upload.mutateAsync({
         file,
         documentTypeId: docType.id,
         title,
+        customerId,
         onProgress: (progress) =>
           setDocFiles((prev) => ({ ...prev, [key]: { ...prev[key]!, progress } })),
       });
@@ -256,7 +267,7 @@ export default function CustomerOnboardingPage() {
         },
       }));
     }
-  }, [upload, docTypes]);
+  }, [upload, docTypes, customerId]);
 
   const removeDoc = (key: keyof DocFiles) => {
     setDocFiles(prev => {
@@ -287,6 +298,8 @@ export default function CustomerOnboardingPage() {
           property_location: d.city ?? null,
           pan: d.panNumber ?? null,
           state_id: d.state ?? null,
+          ...buildNormalizedFields(d),
+          onboarding_capture: buildOnboardingCapture(d),
         },
       });
 
@@ -324,13 +337,13 @@ export default function CustomerOnboardingPage() {
         <div className="flex items-center gap-3 mb-1">
           <div
             className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
+            style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
           >
             <Sparkles className="w-4 h-4 text-white" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-800">New Application</h1>
-            <p className="text-xs text-slate-500">Complete all steps to submit your loan or insurance application</p>
+            <h1 className="text-lg font-bold text-foreground">New Application</h1>
+            <p className="text-xs text-muted-foreground">Complete all steps to submit your loan or insurance application</p>
           </div>
         </div>
       </div>
@@ -338,10 +351,10 @@ export default function CustomerOnboardingPage() {
       {/* Progress bar */}
       <div className="mb-6">
         <div className="flex items-center justify-between mb-2">
-          <p className="text-xs font-semibold text-slate-600">Step {currentStep} of {STEPS.length}</p>
+          <p className="text-xs font-semibold text-muted-foreground">Step {currentStep} of {STEPS.length}</p>
           <p className="text-xs text-muted-foreground">{Math.round(progressPct)}% complete</p>
         </div>
-        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
           <motion.div
             className="h-full rounded-full"
             style={{ background: "linear-gradient(90deg, oklch(0.42 0.18 245), oklch(0.54 0.15 155))" }}
@@ -368,12 +381,12 @@ export default function CustomerOnboardingPage() {
                   ? "text-white shadow-md"
                   : isDone
                     ? "text-white cursor-pointer hover:opacity-90"
-                    : "text-slate-400 bg-slate-100 cursor-default",
+                    : "text-muted-foreground bg-muted cursor-default",
               )}
               style={isCurrent
-                ? { background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }
+                ? { background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }
                 : isDone
-                  ? { background: "linear-gradient(135deg, oklch(0.54 0.15 155), oklch(0.42 0.14 165))" }
+                  ? { background: "linear-gradient(135deg, var(--brand-green), var(--brand-green-deep))" }
                   : {}}
             >
               {isDone
@@ -398,20 +411,20 @@ export default function CustomerOnboardingPage() {
         <div
           className="px-6 py-4 border-b"
           style={{
-            background: "linear-gradient(135deg, oklch(0.97 0.012 245), oklch(0.99 0.005 220))",
+            background: "linear-gradient(135deg, color-mix(in oklch, var(--brand-blue) 9%, var(--card)), var(--card))",
             borderColor: "oklch(0.89 0.015 230)",
           }}
         >
           <div className="flex items-center gap-3">
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-              style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
             >
               {(() => { const Icon = STEPS[currentStep - 1].icon; return <Icon className="w-5 h-5 text-white" />; })()}
             </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-800">{STEPS[currentStep - 1].label}</h2>
-              <p className="text-xs text-slate-500">{STEPS[currentStep - 1].description}</p>
+              <h2 className="text-sm font-bold text-foreground">{STEPS[currentStep - 1].label}</h2>
+              <p className="text-xs text-muted-foreground">{STEPS[currentStep - 1].description}</p>
             </div>
             <div className="ml-auto">
               <span className="text-[10px] font-bold text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">
@@ -469,7 +482,7 @@ export default function CustomerOnboardingPage() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.5 }}
-          className="text-xs text-slate-400 text-center mt-4 flex items-center justify-center gap-1.5"
+          className="text-xs text-muted-foreground text-center mt-4 flex items-center justify-center gap-1.5"
         >
           <Save className="w-3 h-3" />
           Progress auto-saved · You can safely close and return
@@ -570,23 +583,23 @@ function Step2({ data, onNext, onPrev }: { data: Partial<FormData>; onNext: (d: 
                 "flex flex-col items-center text-center p-3 rounded-xl border-2 transition-all duration-150 cursor-pointer hover:-translate-y-0.5 hover:shadow-md",
                 isActive
                   ? "border-blue-500 shadow-md"
-                  : "border-transparent bg-slate-50 hover:border-slate-200",
+                  : "border-transparent bg-muted/50 hover:border-border",
               )}
               style={isActive ? {
-                background: "linear-gradient(135deg, oklch(0.96 0.018 245), oklch(0.98 0.01 220))",
+                background: "linear-gradient(135deg, color-mix(in oklch, var(--brand-blue) 9%, var(--card)), var(--card))",
               } : {}}
             >
               <div
                 className="w-9 h-9 rounded-xl flex items-center justify-center mb-1.5"
                 style={{
                   background: isActive
-                    ? "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))"
+                    ? "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))"
                     : "oklch(0.94 0.02 220)",
                 }}
               >
-                <Icon className={cn("w-4 h-4", isActive ? "text-white" : "text-slate-500")} />
+                <Icon className={cn("w-4 h-4", isActive ? "text-white" : "text-muted-foreground")} />
               </div>
-              <p className={cn("text-[11px] font-bold leading-tight", isActive ? "text-blue-700" : "text-slate-700")}>{label}</p>
+              <p className={cn("text-[11px] font-bold leading-tight", isActive ? "text-blue-700" : "text-foreground")}>{label}</p>
               <p className="text-[9px] text-muted-foreground mt-0.5 leading-snug">{desc}</p>
             </button>
           );
@@ -770,7 +783,7 @@ function Step4({ data, onNext, onPrev }: { data: Partial<FormData>; onNext: (d: 
         className="rounded-xl p-4"
         style={{ background: "oklch(0.97 0.01 245)", border: "1px solid oklch(0.89 0.015 230)" }}
       >
-        <p className="text-xs font-semibold text-slate-600 mb-2.5">Verification Status</p>
+        <p className="text-xs font-semibold text-muted-foreground mb-2.5">Verification Status</p>
         <div className="space-y-2">
           {[
             { label: "Aadhaar", valid: aadhaarValid },
@@ -779,13 +792,13 @@ function Step4({ data, onNext, onPrev }: { data: Partial<FormData>; onNext: (d: 
             <div key={label} className="flex items-center gap-2">
               <div className={cn(
                 "w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0",
-                valid ? "bg-emerald-100" : "bg-slate-100",
+                valid ? "bg-emerald-100" : "bg-muted",
               )}>
                 {valid
                   ? <Check className="w-2.5 h-2.5 text-emerald-600" />
                   : <div className="w-1.5 h-1.5 rounded-full bg-slate-400" />}
               </div>
-              <span className={cn("text-xs", valid ? "text-emerald-700 font-medium" : "text-slate-400")}>
+              <span className={cn("text-xs", valid ? "text-emerald-700 font-medium" : "text-muted-foreground")}>
                 {label} — {valid ? "Format valid" : "Awaiting input"}
               </span>
               {valid && (
@@ -807,17 +820,17 @@ function Step4({ data, onNext, onPrev }: { data: Partial<FormData>; onNext: (d: 
 
 type Step5Props = {
   docFiles: DocFiles;
-  onUpload: (key: keyof DocFiles, file: File, title: string, category: string) => Promise<void>;
+  onUpload: (key: keyof DocFiles, file: File, title: string) => Promise<void>;
   onRemove: (key: keyof DocFiles) => void;
   onNext: () => void;
   onPrev: () => void;
 };
 
 const DOC_CONFIG = [
-  { key: "aadhaar" as const,       label: "Aadhaar Card",    desc: "Front & back sides",       category: "identity",  required: false },
-  { key: "pan" as const,           label: "PAN Card",        desc: "Clear, legible copy",      category: "identity",  required: false },
-  { key: "salarySlip" as const,    label: "Salary Slip",     desc: "Last 3 months",            category: "income",    required: false },
-  { key: "bankStatement" as const, label: "Bank Statement",  desc: "Last 6 months passbook",   category: "banking",   required: false },
+  { key: "aadhaar" as const,       label: "Aadhaar Card",    desc: "Front & back sides",  required: false },
+  { key: "pan" as const,           label: "PAN Card",        desc: "Clear, legible copy",  required: false },
+  { key: "salarySlip" as const,    label: "Salary Slip",     desc: "Last 3 months",    required: false },
+  { key: "bankStatement" as const, label: "Bank Statement",  desc: "Last 6 months passbook",   required: false },
 ] as const;
 
 function Step5({ docFiles, onUpload, onRemove, onNext, onPrev }: Step5Props) {
@@ -827,9 +840,6 @@ function Step5({ docFiles, onUpload, onRemove, onNext, onPrev }: Step5Props) {
     salarySlip: useInputRef(),
     bankStatement: useInputRef(),
   };
-
-  // Documents are temporarily optional to allow form submission without uploads
-  const requiredUploaded = true;
 
   return (
     <div className="space-y-5">
@@ -847,22 +857,22 @@ function Step5({ docFiles, onUpload, onRemove, onNext, onPrev }: Step5Props) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {DOC_CONFIG.map(({ key, label, desc, category, required }) => {
+        {DOC_CONFIG.map(({ key, label, desc, required }) => {
           const state = docFiles[key];
           const inputRef = inputRefs[key];
 
           return (
             <div key={key} className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700">
+              <label className="text-xs font-semibold text-foreground">
                 {label}
-                {required && <span className="text-red-500 ml-1">*</span>}
+                {required && <span className="text-danger ml-1">*</span>}
               </label>
               {desc && <p className="text-[10px] text-muted-foreground">{desc}</p>}
 
               {!state ? (
                 <DropZone
                   inputRef={inputRef}
-                  onFile={(file) => void onUpload(key, file, label, category)}
+                  onFile={(file) => void onUpload(key, file, label)}
                 />
               ) : (
                 <UploadCard state={state} onRemove={() => onRemove(key)} />
@@ -874,7 +884,7 @@ function Step5({ docFiles, onUpload, onRemove, onNext, onPrev }: Step5Props) {
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) void onUpload(key, file, label, category);
+                  if (file) void onUpload(key, file, label);
                   e.target.value = "";
                 }}
               />
@@ -889,14 +899,8 @@ function Step5({ docFiles, onUpload, onRemove, onNext, onPrev }: Step5Props) {
           type="button"
           onClick={onNext}
           className="flex-1 cursor-pointer h-10"
-          style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
-          disabled={!requiredUploaded}
         >
-          {requiredUploaded ? (
-            <><span>Review Application</span> <ChevronRight className="w-4 h-4 ml-1" /></>
-          ) : (
-            <><span>Review Application</span> <ChevronRight className="w-4 h-4 ml-1" /></>
-          )}
+          <span>Review Application</span> <ChevronRight className="w-4 h-4 ml-1" />
         </Button>
       </div>
     </div>
@@ -914,7 +918,7 @@ function DropZone({ inputRef, onFile }: { inputRef: React.MutableRefObject<HTMLI
     <div
       className={cn(
         "flex flex-col items-center justify-center gap-2 p-5 rounded-xl border-2 border-dashed cursor-pointer transition-all duration-150",
-        isDragging ? "border-blue-400 bg-blue-50" : "border-slate-200 bg-slate-50 hover:border-blue-300 hover:bg-blue-50/50",
+        isDragging ? "border-blue-400 bg-blue-50" : "border-border bg-muted/50 hover:border-blue-300 hover:bg-blue-50/50",
       )}
       onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
       onDragLeave={() => setIsDragging(false)}
@@ -928,15 +932,15 @@ function DropZone({ inputRef, onFile }: { inputRef: React.MutableRefObject<HTMLI
     >
       <div className={cn(
         "w-9 h-9 rounded-xl flex items-center justify-center transition-all",
-        isDragging ? "bg-blue-100" : "bg-white",
+        isDragging ? "bg-blue-100" : "bg-card",
       )}>
-        <Upload className={cn("w-4 h-4", isDragging ? "text-blue-500" : "text-slate-400")} />
+        <Upload className={cn("w-4 h-4", isDragging ? "text-blue-500" : "text-muted-foreground")} />
       </div>
       <div className="text-center">
-        <p className="text-xs font-medium text-slate-600">
+        <p className="text-xs font-medium text-muted-foreground">
           <span className="text-blue-600">Click</span> or drag & drop
         </p>
-        <p className="text-[10px] text-slate-400 mt-0.5">JPG, PNG, PDF · Max 5MB</p>
+        <p className="text-[10px] text-muted-foreground mt-0.5">JPG, PNG, PDF · Max 5MB</p>
       </div>
     </div>
   );
@@ -949,26 +953,26 @@ function UploadCard({ state, onRemove }: { state: DocUploadState; onRemove: () =
       state.status === "done"     ? "border-emerald-200 bg-emerald-50"
       : state.status === "error"  ? "border-red-200 bg-red-50"
       : state.status === "uploading" ? "border-blue-200 bg-blue-50"
-      : "border-slate-200 bg-slate-50",
+      : "border-border bg-muted/50",
     )}>
       <div className={cn(
         "w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0",
         state.status === "done"      ? "bg-emerald-100"
         : state.status === "error"   ? "bg-red-100"
         : state.status === "uploading" ? "bg-blue-100"
-        : "bg-slate-100",
+        : "bg-muted",
       )}>
         {state.status === "uploading"
           ? <RefreshCw className="w-4 h-4 text-blue-500 animate-spin" />
           : state.status === "done"
             ? <Check className="w-4 h-4 text-emerald-600" />
             : state.status === "error"
-              ? <AlertCircle className="w-4 h-4 text-red-500" />
-              : <FileText className="w-4 h-4 text-slate-500" />
+              ? <AlertCircle className="w-4 h-4 text-danger" />
+              : <FileText className="w-4 h-4 text-muted-foreground" />
         }
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-semibold text-slate-700 truncate">{state.name}</p>
+        <p className="text-xs font-semibold text-foreground truncate">{state.name}</p>
         {state.status === "uploading" && (
           <div className="mt-1 h-1 bg-blue-100 rounded-full overflow-hidden">
             <motion.div
@@ -979,11 +983,11 @@ function UploadCard({ state, onRemove }: { state: DocUploadState; onRemove: () =
           </div>
         )}
         {state.status === "done" && <p className="text-[10px] text-emerald-600">Uploaded successfully</p>}
-        {state.status === "error" && <p className="text-[10px] text-red-500">{state.error}</p>}
+        {state.status === "error" && <p className="text-[10px] text-danger">{state.error}</p>}
       </div>
       {state.status !== "uploading" && (
         <button type="button" onClick={onRemove} className="p-1 rounded-lg hover:bg-white/70 cursor-pointer flex-shrink-0">
-          <X className="w-3.5 h-3.5 text-slate-400 hover:text-slate-600" />
+          <X className="w-3.5 h-3.5 text-muted-foreground hover:text-muted-foreground" />
         </button>
       )}
     </div>
@@ -1002,9 +1006,9 @@ function Step6({
   isSubmitting: boolean;
 }) {
   const ReviewRow = ({ label, value }: { label: string; value?: string }) => (
-    <div className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
-      <span className="text-xs text-slate-500">{label}</span>
-      <span className="text-xs font-semibold text-slate-700 text-right max-w-[55%]">{value ?? "—"}</span>
+    <div className="flex items-center justify-between py-2 border-b border-border last:border-0">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-xs font-semibold text-foreground text-right max-w-[55%]">{value ?? "—"}</span>
     </div>
   );
 
@@ -1018,7 +1022,7 @@ function Step6({
         style={{ background: "oklch(0.975 0.005 220)", borderColor: "oklch(0.89 0.015 230)" }}
       >
         <Icon className="w-3.5 h-3.5 text-muted-foreground" />
-        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">{title}</p>
+        <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wide">{title}</p>
       </div>
       <div className="px-4 pb-1">{children}</div>
     </div>
@@ -1064,9 +1068,9 @@ function Step6({
           const state = docFiles[key];
           const uploaded = state?.status === "done";
           return (
-            <div key={key} className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
-              <span className="text-xs text-slate-500">{label}</span>
-              <span className={cn("text-xs font-semibold flex items-center gap-1", uploaded ? "text-emerald-600" : "text-slate-400")}>
+            <div key={key} className="flex items-center justify-between py-2 border-b border-border last:border-0">
+              <span className="text-xs text-muted-foreground">{label}</span>
+              <span className={cn("text-xs font-semibold flex items-center gap-1", uploaded ? "text-emerald-600" : "text-muted-foreground")}>
                 {uploaded ? <><Check className="w-3 h-3" />Uploaded</> : "Not uploaded"}
               </span>
             </div>
@@ -1086,7 +1090,6 @@ function Step6({
         <Button
           type="button"
           className="flex-1 h-11 text-sm font-semibold cursor-pointer"
-          style={{ background: "linear-gradient(135deg, oklch(0.54 0.15 155), oklch(0.42 0.14 165))" }}
           onClick={onSubmit}
           disabled={isSubmitting}
         >
@@ -1114,6 +1117,7 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
   formData: Partial<FormData>;
   webhookStatus: WebhookStatus;
 }) {
+  const navigate = useNavigate();
   const NEXT_STEPS = [
     "Document verification by our team (1-2 working days)",
     "Eligibility & credit assessment",
@@ -1155,7 +1159,7 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
             animate={{ scale: 1 }}
             transition={{ delay: 0.2, duration: 0.45, type: "spring", stiffness: 180 }}
             className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-5"
-            style={{ background: "linear-gradient(135deg, oklch(0.54 0.15 155), oklch(0.42 0.14 165))" }}
+            style={{ background: "linear-gradient(135deg, var(--brand-green), var(--brand-green-deep))" }}
           >
             <CheckCircle2 className="w-10 h-10 text-white" />
           </motion.div>
@@ -1165,8 +1169,8 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.35 }}
           >
-            <h2 className="text-2xl font-black text-slate-800 mb-2">Application Submitted!</h2>
-            <p className="text-sm text-slate-500 mb-4 text-balance">
+            <h2 className="text-2xl font-black text-foreground mb-2">Application Submitted!</h2>
+            <p className="text-sm text-muted-foreground mb-4 text-balance">
               Thank you, {formData.firstName}. Your application has been received and is now in our processing queue.
             </p>
 
@@ -1177,7 +1181,7 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
             >
               <FileText className="w-4 h-4" style={{ color: "oklch(0.42 0.18 245)" }} />
               <div className="text-left">
-                <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">Reference Number</p>
+                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wide">Reference Number</p>
                 <p className="text-sm font-black font-mono tracking-wider" style={{ color: "oklch(0.38 0.12 245)" }}>
                   {referenceNumber}
                 </p>
@@ -1215,7 +1219,7 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
               className="rounded-2xl p-4 text-left mb-5"
               style={{ background: "oklch(0.975 0.005 220)", border: "1px solid oklch(0.89 0.015 230)" }}
             >
-              <p className="text-xs font-bold text-slate-700 mb-3 flex items-center gap-1.5">
+              <p className="text-xs font-bold text-foreground mb-3 flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" style={{ color: "oklch(0.54 0.15 155)" }} />
                 What happens next?
               </p>
@@ -1228,7 +1232,7 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
                     >
                       {i + 1}
                     </span>
-                    <p className={cn("text-xs leading-relaxed", i === 0 ? "text-slate-800 font-medium" : "text-slate-500")}>
+                    <p className={cn("text-xs leading-relaxed", i === 0 ? "text-foreground font-medium" : "text-muted-foreground")}>
                       {step}
                     </p>
                   </div>
@@ -1239,7 +1243,7 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
             <div className="flex gap-3">
               <Button
                 variant="ghost"
-                onClick={() => window.location.href = "/dashboard"}
+                onClick={() => navigate("/dashboard")}
                 className="flex-1 cursor-pointer text-sm"
               >
                 Go to Dashboard
@@ -1247,7 +1251,6 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
               <Button
                 onClick={() => window.location.reload()}
                 className="flex-1 cursor-pointer text-sm"
-                style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
               >
                 New Application <ArrowRight className="w-4 h-4 ml-1" />
               </Button>
@@ -1263,14 +1266,14 @@ function SuccessScreen({ referenceNumber, formData, webhookStatus }: {
 
 function SectionLabel({ icon: Icon, text }: { icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>; text: string }) {
   return (
-    <div className="flex items-center gap-2 pb-1 border-b border-slate-100">
+    <div className="flex items-center gap-2 pb-1 border-b border-border">
       <div
         className="w-6 h-6 rounded-lg flex items-center justify-center"
         style={{ background: "oklch(0.96 0.018 245)" }}
       >
         <Icon className="w-3.5 h-3.5" style={{ color: "oklch(0.42 0.18 245)" }} />
       </div>
-      <p className="text-xs font-bold text-slate-700 uppercase tracking-wide">{text}</p>
+      <p className="text-xs font-bold text-foreground uppercase tracking-wide">{text}</p>
     </div>
   );
 }
@@ -1284,10 +1287,10 @@ function Field({ label, error, required, icon: Icon, children }: {
 }) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+      <Label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
         {Icon && <Icon className="w-3 h-3 text-muted-foreground" />}
         {label}
-        {required && <span className="text-red-500">*</span>}
+        {required && <span className="text-danger">*</span>}
       </Label>
       {children}
       {error && <ErrMsg msg={error} />}
@@ -1298,7 +1301,7 @@ function Field({ label, error, required, icon: Icon, children }: {
 function ErrMsg({ msg }: { msg?: string }) {
   if (!msg) return null;
   return (
-    <p className="text-[11px] text-red-500 flex items-center gap-1 mt-1">
+    <p className="text-[11px] text-danger flex items-center gap-1 mt-1">
       <AlertCircle className="w-3 h-3 flex-shrink-0" />{msg}
     </p>
   );
@@ -1324,7 +1327,6 @@ function NavBar({ onPrev, onlyNext }: { onPrev?: () => void; onlyNext?: boolean 
       <Button
         type="submit"
         className="flex-1 h-10 text-sm font-semibold cursor-pointer gap-1"
-        style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
       >
         Save & Continue <ChevronRight className="w-4 h-4" />
       </Button>

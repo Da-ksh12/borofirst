@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { toAppError } from "@/lib/errors.ts";
+import { CUSTOMER_DOC_CODES } from "@/lib/customer-documents.ts";
+import { useAuthContext } from "@/hooks/use-iam.ts";
 import { cn } from "@/lib/utils.ts";
 import { formatDistanceToNow } from "date-fns";
 
@@ -24,21 +26,6 @@ const DOC_CATEGORIES = [
   { key: "employment",       label: "Employment Letter",   desc: "From current employer",           required: false },
   { key: "business",         label: "Business Proof",      desc: "For self-employed applicants",    required: false },
 ];
-
-/**
- * The page's own category keys → seeded `document_types.code` values
- * (0038_property_and_document_masters.sql). Anything unmapped falls back to
- * OTHER rather than failing the upload.
- */
-const DOC_TYPE_CODE: Record<string, string> = {
-  identity: "AADHAAR",
-  pan: "PAN",
-  income: "SALARY_SLIP",
-  bank_statement: "BANK_STATEMENT",
-  address: "ADDRESS_PROOF",
-  employment: "EMPLOYMENT_LETTER",
-  business: "BUSINESS_REGISTRATION",
-};
 
 const STATUS_CONFIG = {
   pending:      { label: "Pending Review", icon: Clock,        bg: "oklch(0.96 0.02 50)",   color: "oklch(0.60 0.16 50)"  },
@@ -145,6 +132,7 @@ function CustomerDocumentsInner() {
   const { data: myDocs } = useDocuments();
   const { data: docTypes } = useDocumentTypes();
   const upload = useUploadDocument();
+  const customerId = useAuthContext()?.customerId ?? undefined;
   const signUrl = useDocumentUrl();
 
   const [uploadStates, setUploadStates] = useState<Record<string, UploadState>>({});
@@ -156,15 +144,14 @@ function CustomerDocumentsInner() {
       // Convex's three-step dance (get URL → POST → save record) collapses to
       // one call: `useUploadDocument` puts the object in Storage and writes the
       // metadata row, removing the object if the row fails.
-      const docType =
-        docTypes?.find((t) => t.code === DOC_TYPE_CODE[category]) ??
-        docTypes?.find((t) => t.code === "OTHER");
-      if (!docType) throw new Error("Document types are not configured.");
+      const docType = docTypes?.find((t) => t.code === CUSTOMER_DOC_CODES[category]?.[0]);
+      if (!docType) throw new Error("This document type is not set up yet. Please contact Borofirst.");
 
       await upload.mutateAsync({
         file,
         documentTypeId: docType.id,
         title: categoryLabel,
+        customerId,
         onProgress: (progress) =>
           setUploadStates((prev) => ({ ...prev, [category]: { progress, uploading: true } })),
       });
@@ -177,9 +164,16 @@ function CustomerDocumentsInner() {
     }
   };
 
-  // Map category → uploaded docs
+  // Which box each uploaded document belongs in: by its type.
+  const boxOfType = new Map<string, string>();
+  for (const cat of DOC_CATEGORIES) {
+    for (const code of CUSTOMER_DOC_CODES[cat.key] ?? []) {
+      const name = docTypes?.find((t) => t.code === code)?.name;
+      if (name && !boxOfType.has(name)) boxOfType.set(name, cat.key);
+    }
+  }
   const docsByCategory = (myDocs ?? []).reduce<Record<string, typeof myDocs>>((acc, doc) => {
-    const key = doc.document_type ?? "other";
+    const key = boxOfType.get(doc.document_type ?? "") ?? "other";
     if (!acc[key]) acc[key] = [];
     acc[key]!.push(doc);
     return acc;

@@ -15,7 +15,7 @@ import { NavLink } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { useIam } from "@/hooks/use-iam.ts";
-import { NAV_REGISTRY } from "@/permissions/navigation.ts";
+import { NAV_REGISTRY, isOutsider, outsiderMayOpen } from "@/permissions/navigation.ts";
 import { checkAccess } from "@/permissions/engine.ts";
 import { navIcon } from "@/lib/nav-icons.ts";
 
@@ -55,6 +55,7 @@ export function BottomNav() {
   const entries = PRIORITY.map((id) => NAV_REGISTRY.find((e) => e.id === id))
     .filter((e): e is NonNullable<typeof e> => Boolean(e))
     .filter((e) => checkAccess(context, e.requirement).allowed)
+    .filter((e) => !(context && isOutsider(context) && !outsiderMayOpen(e.path)))
     .slice(0, 4);
 
   // A single-item bar is chrome without benefit; the drawer covers it.

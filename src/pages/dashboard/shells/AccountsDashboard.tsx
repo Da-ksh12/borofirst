@@ -20,6 +20,7 @@ import { toAppError } from "@/lib/errors.ts";
 import { exportMetrics } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
 
+import { useCanExport } from "@/permissions/exports.ts";
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function fmt(amount: number) {
@@ -93,14 +94,14 @@ function PayoutQueueRow({ payout }: { payout: { _id: string; reference?: string;
         {payout.status === "pending_approval" && (
           <button onClick={() => doUpdate("processing")} disabled={loading !== null}
             className="text-[11px] font-semibold px-2 py-1 rounded-lg text-white disabled:opacity-50 cursor-pointer hover:-translate-y-0.5 transition-all"
-            style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))" }}>
+            style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}>
             {loading === "processing" ? "…" : "Process"}
           </button>
         )}
         {payout.status === "processing" && (
           <button onClick={() => doUpdate("completed")} disabled={loading !== null}
             className="text-[11px] font-semibold px-2 py-1 rounded-lg text-white disabled:opacity-50 cursor-pointer hover:-translate-y-0.5 transition-all"
-            style={{ background: "linear-gradient(135deg, oklch(0.54 0.15 155), oklch(0.44 0.14 175))" }}>
+            style={{ background: "linear-gradient(135deg, var(--brand-green), var(--brand-green-deep))" }}>
             {loading === "completed" ? "…" : "Mark Paid"}
           </button>
         )}
@@ -143,7 +144,7 @@ function CommissionQueueRow({ commission }: { commission: { _id: string; earnerN
         {commission.status === "pending_approval" && (
           <button onClick={() => doUpdate("approved")} disabled={loading !== null}
             className="text-[11px] font-semibold px-2 py-1 rounded-lg text-white disabled:opacity-50 cursor-pointer hover:-translate-y-0.5 transition-all"
-            style={{ background: "linear-gradient(135deg, oklch(0.54 0.15 155), oklch(0.44 0.14 175))" }}>
+            style={{ background: "linear-gradient(135deg, var(--brand-green), var(--brand-green-deep))" }}>
             {loading === "approved" ? "…" : "Approve"}
           </button>
         )}
@@ -191,17 +192,19 @@ function AccountsDashboardInner() {
 
   const kpis = [
     {
-      label: "Ledger Balance",
+      // Adding every account together (money in the bank + GST owed + income earned) means nothing, so this
+      // shows the one balance that is a real amount: the money in the company bank account.
+      label: "Bank Balance",
       icon: BookOpen,
       iconColor: "oklch(0.38 0.12 245)",
-      value: acct
-        ? fmt(acct.ledger_summary.reduce((sum, a) => sum + (a.balance ?? 0), 0))
+      value: acct ? fmt(acct.ledger_summary.find((a) => a.code === "1000")?.balance ?? 0) : undefined,
+      sub: acct
+        ? `${fmt(acct.ledger_summary.find((a) => a.code === "1100")?.balance ?? 0)} still due from banks · as of ${acct.as_of}`
         : undefined,
-      sub: acct ? `${acct.ledger_summary.length} accounts as of ${acct.as_of}` : undefined,
     },
     { label: "Pending Payouts",   icon: Wallet,         iconColor: "oklch(0.54 0.15 155)", value: payoutStats ? fmt(payoutStats.pendingAmount) : undefined },
-    { label: "Commissions Due",   icon: Banknote,       iconColor: "oklch(0.65 0.14 65)",  value: commStats ? fmt(commStats.pendingAmount) : undefined },
-    { label: "Paid This Month",   icon: CheckCircle,    iconColor: "oklch(0.70 0.12 175)", value: payoutStats ? fmt(payoutStats.paidAmount) : undefined },
+    { label: "Commissions to Approve", icon: Banknote,  iconColor: "oklch(0.65 0.14 65)",  value: commStats ? fmt(commStats.pendingAmount) : undefined },
+    { label: "Paid This Month",   icon: CheckCircle,    iconColor: "oklch(0.70 0.12 175)", value: payoutStats ? fmt(payoutStats.paidThisMonthAmount) : undefined },
   ];
 
   return (
@@ -332,7 +335,7 @@ function AccountsDashboardInner() {
         {[
           { label: "Processing Payouts", value: payoutStats?.approved ?? 0, color: "oklch(0.38 0.12 245)" },
           { label: "Failed Payouts",     value: payoutStats?.failed ?? 0,     color: "oklch(0.55 0.18 25)"  },
-          { label: "Commissions Paid",   value: fmt(commStats?.paid ?? 0),          color: "oklch(0.54 0.15 155)" },
+          { label: "Commissions Paid",   value: fmt(commStats?.paidNet ?? 0),          color: "oklch(0.54 0.15 155)" },
           { label: "Total Payouts",      value: payoutStats?.total ?? 0,       color: "oklch(0.65 0.14 65)"  },
         ].map((item) => (
           <div key={item.label} className="text-center p-3 rounded-xl" style={{ background: "oklch(0.98 0.003 230)" }}>
@@ -370,12 +373,13 @@ export default function AccountsDashboard() {
   // nothing and keeps the export in the component that owns the button.
   const { data: acct } = useAccountsDashboard();
 
+  const canExport = useCanExport();
   const handleExport = () => {
     const rows = [
       ...(acct?.ledger_summary ?? []).map((a) => ({
-        metric: `Ledger — ${a.account_name}`,
+        metric: `Ledger — ${a.name}`,
         value: String(a.balance ?? 0),
-        detail: a.account_code,
+        detail: a.code,
       })),
       { metric: "Payments pending", value: String(acct?.payment_status.pending ?? 0) },
       { metric: "Payments completed", value: String(acct?.payment_status.completed ?? 0) },
@@ -395,16 +399,16 @@ export default function AccountsDashboard() {
         subtitle="Payout approvals, commission processing, and financial records."
         actions={
           <>
-            <button
+            {canExport && (<button
               type="button"
               onClick={handleExport}
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer">
               <Download className="w-3.5 h-3.5" /> Export
-            </button>
+            </button>)}
             <Link
               to="/payouts"
               className="flex items-center gap-1.5 text-xs font-semibold text-white px-3 py-1.5 rounded-lg cursor-pointer"
-              style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
             >
               <Wallet className="w-3.5 h-3.5" /> Payout Queue
             </Link>

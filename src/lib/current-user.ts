@@ -19,10 +19,14 @@ export type ChromeUser = {
   name: string;
   email: string;
   role: Role;
+  /** The full name of the person's role exactly as written in Roles & Permissions, like "Branch Sales Manager". */
+  roleName: string;
   /** Every role code held, for callers that need more than the primary. */
   roles: string[];
   department: string | null;
   initial: string;
+  /** Storage path for `useAvatarUrl()`; null shows the initial badge instead. */
+  avatarPath: string | null;
 };
 
 /**
@@ -90,6 +94,29 @@ const ROLE_BUCKET: Record<string, Role> = {
   panel_advocate_coordinator: "employee",
   panel_valuer_coordinator: "employee",
 
+  // Sales hierarchy and HR roles that used to fall through to "employee" —
+  // an NSM/RSM/BSM or HR manager saw the plain Employee dashboard and menu.
+  md: "admin",
+  cto: "admin",
+  nsm: "manager",
+  zsm: "manager",
+  rsm: "manager",
+  bsm: "manager",
+  asm: "manager",
+  head_hr: "manager",
+  head_compliance: "manager",
+  head_partner: "manager",
+  hr_manager: "manager",
+  hr_executive: "employee",
+  cfo: "finance",
+  payout_manager: "finance",
+  verification_executive: "employee",
+  commission_based_employee: "employee",
+  rm: "employee",
+  // A partner applicant has no operating portal yet; they are sent straight
+  // to their application. Bucketed as partner for the menu chip and colour.
+  partner_applicant: "partner",
+
   partner: "partner",
   master_partner: "partner",
   sub_partner: "partner",
@@ -98,16 +125,32 @@ const ROLE_BUCKET: Record<string, Role> = {
 
 const VALID_BUCKETS = new Set<string>(ROLE_PRECEDENCE);
 
-function bucketFor(code: string): Role {
+/**
+ * A role code the portal does not know (one an administrator created) is placed by what the person can
+ * actually do, not by its name, so a finance role made in Roles & Permissions gets a finance dashboard.
+ */
+function inferBucket(ctx: ResolvedAuthContext): Role {
+  const has = (c: string) => ctx.permissions.has(c);
+  if (ctx.user.principal_type === "partner") return "partner";
+  if (ctx.user.principal_type === "customer") return "customer";
+  if (has("settings.configure") && has("roles.view")) return "admin";
+  if (has("financials.edit") || has("commissions.approve") || has("payouts.approve")) return "finance";
+  if (has("financials.view") || has("ledger.view")) return "accounts";
+  if (has("banking.edit")) return "bank";
+  if (ctx.scopeLevel !== "self" && (has("leads.view") || has("applications.view"))) return "manager";
+  return "employee";
+}
+
+function bucketFor(code: string, ctx: ResolvedAuthContext): Role {
   if (ROLE_BUCKET[code]) return ROLE_BUCKET[code];
   if (VALID_BUCKETS.has(code)) return code as Role;
-  return "employee";
+  return inferBucket(ctx);
 }
 
 /** Highest-authority bucket among the roles held. */
 export function primaryRole(context: ResolvedAuthContext | null): Role {
   if (!context || context.roles.length === 0) return "customer";
-  const buckets = context.roles.map((r) => bucketFor(r.code));
+  const buckets = context.roles.map((r) => bucketFor(r.code, context));
   return ROLE_PRECEDENCE.find((r) => buckets.includes(r)) ?? "customer";
 }
 
@@ -120,12 +163,17 @@ export function toChromeUser(
   // `get_my_auth_context()` returns the raw row shape, so these stay snake_case.
   const name = context.user.full_name?.trim() || context.user.email || "User";
 
+  const bucket = primaryRole(context);
+  // The role that put them in this group; with several roles, the one of highest authority leads.
+  const lead = context.roles.find((r) => bucketFor(r.code, context) === bucket) ?? context.roles[0];
   return {
     name,
     email: context.user.email ?? "",
-    role: primaryRole(context),
+    role: bucket,
+    roleName: lead?.name?.trim() || "",
     roles: context.roles.map((r) => r.code),
     department: context.employee?.department_name ?? null,
     initial: name.charAt(0).toUpperCase() || "U",
+    avatarPath: context.user.avatar_path ?? null,
   };
 }

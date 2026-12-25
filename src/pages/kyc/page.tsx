@@ -6,7 +6,7 @@
  * this. See docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useMemo, useState } from "react";
-import { FileCheck, Download } from "lucide-react";
+import { FileCheck } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -14,7 +14,13 @@ import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
 import { StatGridSkeleton } from "@/components/ui/skeleton.tsx";
 import { StatCard } from "@/components/StatCard.tsx";
 import { ScopeTabs } from "@/components/ScopeTabs.tsx";
-import { useKycQueue, type KycQueueRow } from "@/data/kyc.ts";
+import { useKycQueue, useKycRejectionReasons, useSetKycStatus, type KycQueueRow } from "@/data/kyc.ts";
+import { usePermissions } from "@/hooks/use-iam.ts";
+import { Button } from "@/components/ui/button.tsx";
+import { Textarea } from "@/components/ui/textarea.tsx";
+import { Combobox } from "@/components/ui/combobox.tsx";
+import { FormModal, FormFooter, Field } from "@/components/ui/form-modal.tsx";
+import { notify } from "@/lib/toast.ts";
 
 const SCOPES = [
   { id: "All", label: "All" },
@@ -27,6 +33,17 @@ const SCOPES = [
 export default function KycPage() {
   const [scope, setScope] = useState("All");
   const list = useKycQueue(scope);
+  const perms = usePermissions();
+  const setStatus = useSetKycStatus();
+  const reasons = useKycRejectionReasons();
+  const [rejecting, setRejecting] = useState<KycQueueRow | null>(null);
+  const [reasonId, setReasonId] = useState("");
+  const [notes, setNotes] = useState("");
+  const canReview = perms.can("kyc", "edit");
+  const canApprove = perms.allow("kyc.approve", "kyc.edit");
+  const canReject = perms.allow("kyc.reject", "kyc.edit");
+  const decide = (r: KycQueueRow, status: "under_review" | "approved", done: string) =>
+    setStatus.mutate({ id: r.id, status }, { onSuccess: () => notify.success(done), onError: (e) => notify.error(e, "Could not update KYC") });
 
   const stats = useMemo(() => {
     const rows = list.data ?? [];
@@ -95,14 +112,6 @@ export default function KycPage() {
         subtitle="Manage customer Know Your Customer verification across all applications."
         icon={FileCheck}
         iconColor="oklch(0.54 0.15 155)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {list.isLoading ? (
@@ -129,7 +138,40 @@ export default function KycPage() {
         searchPlaceholder="Search KYC records by customer…"
         exportFileName="kyc-records"
         emptyState={<PresetEmptyState preset="queue" filtered={scope !== "All"} />}
+        rowActions={(r) => {
+          const open = r.status === "submitted" || r.status === "under_review" || r.status === "in_progress";
+          if (!open || !(canReview || canApprove || canReject)) return null;
+          return (
+            <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+              {canReview && r.status === "submitted" && <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs cursor-pointer" disabled={setStatus.isPending} onClick={() => decide(r, "under_review", "KYC moved to review")}>Start review</Button>}
+              {canApprove && <Button size="sm" className="h-7 px-2.5 text-xs cursor-pointer" disabled={setStatus.isPending} onClick={() => decide(r, "approved", "KYC approved")}>Approve</Button>}
+              {canReject && <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs cursor-pointer text-danger hover:text-danger" disabled={setStatus.isPending} onClick={() => { setRejecting(r); setReasonId(""); setNotes(""); }}>Reject</Button>}
+            </div>
+          );
+        }}
       />
+
+      <FormModal open={!!rejecting} onClose={() => setRejecting(null)} size="sm" title="Reject KYC" subtitle={rejecting?.customer_name ?? ""}>
+        <form className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5" onSubmit={(e) => {
+          e.preventDefault();
+          if (!rejecting || !reasonId) return;
+          setStatus.mutate({ id: rejecting.id, status: "rejected", reasonId, notes: notes.trim() || undefined }, {
+            onSuccess: () => { notify.success("KYC rejected"); setRejecting(null); },
+            onError: (err) => notify.error(err, "Could not reject KYC"),
+          });
+        }}>
+          <Field label="Reason" required>
+            <Combobox options={(reasons.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={reasonId} onChange={setReasonId} loading={reasons.isLoading} searchPlaceholder="Search reasons…" emptyText="No reasons found." />
+          </Field>
+          <Field label="Notes">
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} className="min-h-20 text-sm" placeholder="What was wrong" />
+          </Field>
+          <FormFooter>
+            <Button type="button" variant="outline" className="flex-1 cursor-pointer" onClick={() => setRejecting(null)}>Cancel</Button>
+            <Button type="submit" className="flex-1 cursor-pointer" disabled={!reasonId || setStatus.isPending}>Reject KYC</Button>
+          </FormFooter>
+        </form>
+      </FormModal>
     </div>
   );
 }

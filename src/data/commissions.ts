@@ -18,6 +18,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireSupabase } from "@/supabase/client.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { readAllPages } from "@/data/client.ts";
 import { isSupabaseConfigured } from "@/lib/env.ts";
 
 export const COMMISSION_KEY = ["commissions"] as const;
@@ -96,14 +97,33 @@ export function useCommissions(status?: string, limit = 200) {
   });
 }
 
+/**
+ * Commission earnings are of two opposite kinds, and adding them together is meaningless:
+ *   lender_receivable   what a bank will pay Borofirst (money coming in)
+ *   partner_payable / employee_incentive   what Borofirst owes partners and staff (money going out)
+ * `calculated` and `pending_approval` both mean "waiting for approval"; cancelled and clawed-back earnings
+ * are not live.
+ */
 export type CommissionStats = {
+  /** Live earnings (not cancelled or clawed back), both kinds. */
   total: number;
+  /** Waiting for approval, both kinds (the "To approve" tab). */
   pending: number;
   approved: number;
   paid: number;
-  grossAmount: number;
-  netAmount: number;
+  /** Money owed to partners and staff, net of GST and TDS: everything not yet paid. */
+  owedNet: number;
+  /** ...of which waiting for approval. */
   pendingAmount: number;
+  /** ...of which approved and waiting to be paid out. */
+  awaitingPayout: number;
+  /** ...of which already paid out. */
+  paidNet: number;
+  /** What banks will pay Borofirst (gross), all live earnings. */
+  fromBanksGross: number;
+  /** Kept for older callers: same as owedNet. */
+  netAmount: number;
+  grossAmount: number;
 };
 
 export function useCommissionStats() {
@@ -112,30 +132,32 @@ export function useCommissionStats() {
     enabled: isSupabaseConfigured,
     queryFn: async (): Promise<CommissionStats> => {
       const supabase = requireSupabase();
-      const { data, error } = await supabase
-        .from("commission_earnings")
-        .select("status, gross_amount, net_amount");
-      if (error) throw toAppError(error);
-
-      const rows = (data ?? []) as Array<{
+      const rows = await readAllPages<{
         status: string;
+        rule_kind: string | null;
         gross_amount: number | null;
         net_amount: number | null;
-      }>;
+      }>((a, b) => supabase.from("commission_earnings").select("status, rule_kind, gross_amount, net_amount").order("id").range(a, b));
 
-      const sum = (f: (r: (typeof rows)[number]) => number | null) =>
-        rows.reduce((acc, r) => acc + (f(r) ?? 0), 0);
+      const live = rows.filter((r) => !["cancelled", "clawed_back"].includes(r.status));
+      const owed = live.filter((r) => r.rule_kind !== "lender_receivable");
+      const waiting = (r: { status: string }) => r.status === "calculated" || r.status === "pending_approval";
+      const total = (list: typeof rows, f: (r: (typeof rows)[number]) => number | null) => list.reduce((acc, r) => acc + Number(f(r) ?? 0), 0);
+      const unpaid = owed.filter((r) => r.status !== "paid");
+      const owedNet = total(unpaid, (r) => r.net_amount);
 
       return {
-        total: rows.length,
-        pending: rows.filter((r) => r.status === "pending_approval").length,
-        approved: rows.filter((r) => r.status === "approved").length,
-        paid: rows.filter((r) => r.status === "paid").length,
-        grossAmount: sum((r) => r.gross_amount),
-        netAmount: sum((r) => r.net_amount),
-        pendingAmount: rows
-          .filter((r) => r.status === "pending_approval")
-          .reduce((a, r) => a + (r.net_amount ?? 0), 0),
+        total: live.length,
+        pending: live.filter(waiting).length,
+        approved: live.filter((r) => r.status === "approved").length,
+        paid: live.filter((r) => r.status === "paid").length,
+        owedNet,
+        pendingAmount: total(owed.filter(waiting), (r) => r.net_amount),
+        awaitingPayout: total(owed.filter((r) => r.status === "approved" || r.status === "payable"), (r) => r.net_amount),
+        paidNet: total(owed.filter((r) => r.status === "paid"), (r) => r.net_amount),
+        fromBanksGross: total(live.filter((r) => r.rule_kind === "lender_receivable"), (r) => r.gross_amount),
+        netAmount: owedNet,
+        grossAmount: total(owed, (r) => r.gross_amount),
       };
     },
   });

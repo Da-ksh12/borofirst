@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Borofirst brand navy/green — same values as the brand-navy/brand-green
+         CSS custom properties in src/index.css, resolved to sRGB hex for
+         native resources. -->
+    <color name="colorPrimary">#00457d</color>
+    <color name="colorPrimaryDark">#001733</color>
+    <color name="colorAccent">#008745</color>
+</resources>

@@ -20,25 +20,31 @@ import { RouteBoundary } from "./components/RouteBoundary.tsx";
 import { PageSkeleton } from "./components/ui/skeleton.tsx";
 import { ScrollToTop } from "./components/ScrollToTop.tsx";
 import { SkipToContent } from "./components/SkipToContent.tsx";
+import { NativeAndroidBridge } from "./components/NativeAndroidBridge.tsx";
+import { PersonalPortal } from "./components/PersonalPortal.tsx";
 
 // ── Eager: the shell and public entry ────────────────────────────────────────
 // On the critical path for every visit; lazying them would only add a round
 // trip.
 import Index from "./pages/Index.tsx";
+import ApplyPage from "./pages/apply/page.tsx";
+import PartnerRegisterPage from "./pages/partner/register/page.tsx";
+import LegalPage from "./pages/legal/page.tsx";
+import GrievanceRedressalPage from "./pages/legal/grievance/page.tsx";
 import AppLayout from "./pages/AppLayout.tsx";
 import AuthCallback from "./pages/auth/Callback.tsx";
 import NotFound from "./pages/NotFound.tsx";
 
 // ── Lazy: everything behind auth ─────────────────────────────────────────────
+import { SCREENS } from "@/screens/index.ts";
 const Dashboard = lazy(() => import("./pages/dashboard/page.tsx"));
 const LeadsPage = lazy(() => import("./pages/leads/page.tsx"));
+const ApplicationsPage = lazy(() => import("./pages/applications/page.tsx"));
 const DocumentsPage = lazy(() => import("./pages/documents/page.tsx"));
 const CustomerOnboardingPage = lazy(() => import("./pages/onboarding/customer/page.tsx"));
 const PartnerOnboardingPage = lazy(() => import("./pages/onboarding/partner/page.tsx"));
 
-const FinanceVerificationPage = lazy(() => import("./pages/finance/verification/page.tsx"));
-const FinanceEligibilityPage = lazy(() => import("./pages/finance/eligibility/page.tsx"));
-const FinancePendingPage = lazy(() => import("./pages/finance/pending/page.tsx"));
+const CreditPage = lazy(() => import("./pages/credit/page.tsx"));
 const BankEligiblePage = lazy(() => import("./pages/bank/eligible/page.tsx"));
 const BankApprovalsPage = lazy(() => import("./pages/bank/approvals/page.tsx"));
 const BankDisbursementPage = lazy(() => import("./pages/bank/disbursement/page.tsx"));
@@ -50,6 +56,7 @@ const CustomerKycPage = lazy(() => import("./pages/customer/kyc/page.tsx"));
 const CustomerSupportPage = lazy(() => import("./pages/customer/support/page.tsx"));
 const EmployeeTasksPage = lazy(() => import("./pages/employee/tasks/page.tsx"));
 const EmployeeLeadsPage = lazy(() => import("./pages/employee/leads/page.tsx"));
+const NewApplicationPage = lazy(() => import("./pages/applications/new/page.tsx"));
 const EmployeeStatusPage = lazy(() => import("./pages/employee/status/page.tsx"));
 const ManagerTeamPage = lazy(() => import("./pages/manager/team/page.tsx"));
 const ManagerPipelinePage = lazy(() => import("./pages/manager/pipeline/page.tsx"));
@@ -60,8 +67,24 @@ const AdminAssignmentsPage = lazy(() => import("./pages/admin/assignments/page.t
 const UsersPage = lazy(() => import("./pages/users/page.tsx"));
 const AnalyticsPage = lazy(() => import("./pages/analytics/page.tsx"));
 const PartnersPage = lazy(() => import("./pages/partners/page.tsx"));
+const NewPartnerPage = lazy(() => import("./pages/partners/new/page.tsx"));
 const ProductsPage = lazy(() => import("./pages/products/page.tsx"));
+const NewProductPage = lazy(() => import("./pages/products/new/page.tsx"));
+const ProductPage = lazy(() => import("./pages/products/detail/page.tsx"));
+const InvoicesPage = lazy(() => import("./pages/invoices/page.tsx"));
+const NewInvoicePage = lazy(() => import("./pages/invoices/new/page.tsx"));
+const InvoicePage = lazy(() => import("./pages/invoices/detail/page.tsx"));
+const ScreenHost = lazy(() => import("./screens/ScreenHost.tsx"));
+const SetupReadinessPage = lazy(() => import("./pages/setup/page.tsx"));
+const EmployeeMasterPage = lazy(() => import("./pages/employees/page.tsx"));
+const EmployeeProfilePage = lazy(() => import("./pages/employees/detail/page.tsx"));
+const LendersPage = lazy(() => import("./pages/lenders/page.tsx"));
+const LenderProfilePage = lazy(() => import("./pages/lenders/detail/page.tsx"));
+const BankContactsPage = lazy(() => import("./pages/lenders/contacts/page.tsx"));
+const PolicyMatrixPage = lazy(() => import("./pages/lenders/policies/page.tsx"));
 const RolesPage = lazy(() => import("./pages/roles/page.tsx"));
+const BranchesPage = lazy(() => import("./pages/branches/page.tsx"));
+const TargetsPage = lazy(() => import("./pages/targets/page.tsx"));
 const ActivityLogPage = lazy(() => import("./pages/activity/page.tsx"));
 const KycPage = lazy(() => import("./pages/kyc/page.tsx"));
 const BankProcessPage = lazy(() => import("./pages/bank-process/page.tsx"));
@@ -73,7 +96,11 @@ const LedgerPage = lazy(() => import("./pages/ledger/page.tsx"));
 const ReportsPage = lazy(() => import("./pages/reports/page.tsx"));
 const NotificationsPage = lazy(() => import("./pages/notifications/page.tsx"));
 const SettingsPage = lazy(() => import("./pages/settings/page.tsx"));
+const ProfilePage = lazy(() => import("./pages/profile/page.tsx"));
 const PartnerHubPage = lazy(() => import("./pages/partner-hub/page.tsx"));
+const MyApplicationPage = lazy(() => import("./pages/onboarding/application/page.tsx"));
+const RecruitmentPage = lazy(() => import("./pages/hr/recruitment/page.tsx"));
+const PartnerOnboardingQueuePage = lazy(() => import("./pages/team/partner-onboarding/page.tsx"));
 
 // ── Route wrapper ────────────────────────────────────────────────────────────
 
@@ -110,16 +137,26 @@ export default function App() {
       <BrowserRouter>
         <SkipToContent />
         <ScrollToTop />
+        <NativeAndroidBridge />
         <Routes>
           {/* Auth — outside the layout */}
           <Route path="/auth/callback" element={<AuthCallback />} />
 
           {/* Login / Landing */}
           <Route path="/" element={<Index />} />
+          {/* Every "Apply Now" CTA across the landing page still points at
+              /onboarding — redirecting it to /apply (rather than editing
+              every call site) fixes all of them at once: an anonymous
+              visitor gets the signup step /onboarding/customer itself
+              requires but never offered. */}
           <Route
             path="/onboarding"
-            element={<Navigate to="/onboarding/customer" replace />}
+            element={<Navigate to="/apply" replace />}
           />
+          <Route path="/apply" element={<ApplyPage />} />
+          <Route path="/partner/register" element={<PartnerRegisterPage />} />
+          <Route path="/legal/grievance" element={<GrievanceRedressalPage />} />
+          <Route path="/legal/:slug" element={<LegalPage />} />
 
           {/* Authenticated app shell */}
           <Route element={<AppLayout />}>
@@ -128,11 +165,23 @@ export default function App() {
             {/* Onboarding — customers and partners only */}
             <Route
               path="/onboarding/customer"
-              element={<Page roles={CUSTOMER}><CustomerOnboardingPage /></Page>}
+              element={<Page roles={CUSTOMER}><PersonalPortal roles={["customer"]} fallback="/dashboard"><CustomerOnboardingPage /></PersonalPortal></Page>}
+            />
+            <Route
+              path="/onboarding/application"
+              element={<Page roles={["partner_applicant", "admin", "super_admin"]}><PersonalPortal roles={["partner_applicant"]} fallback="/team/partner-onboarding"><MyApplicationPage /></PersonalPortal></Page>}
+            />
+            <Route
+              path="/team/partner-onboarding"
+              element={<Page roles={[...ADMIN, "md", "ceo", "nsm", "zsm", "rsm", "bsm", "branch_manager", "verification_executive", "head_sales"]}><PartnerOnboardingQueuePage /></Page>}
+            />
+            <Route
+              path="/hr/recruitment"
+              element={<Page roles={[...ADMIN, "md", "ceo", "nsm", "zsm", "rsm", "bsm", "branch_manager", "hr_manager", "hr_executive", "head_hr"]}><RecruitmentPage /></Page>}
             />
             <Route
               path="/onboarding/partner"
-              element={<Page roles={PARTNER}><PartnerOnboardingPage /></Page>}
+              element={<Page roles={PARTNER}><PersonalPortal roles={["partner"]} fallback="/team/partner-onboarding"><PartnerOnboardingPage /></PersonalPortal></Page>}
             />
 
             {/* Core LOS */}
@@ -140,6 +189,11 @@ export default function App() {
               path="/leads"
               element={<Page roles={[...INTERNAL, "partner"]}><LeadsPage /></Page>}
             />
+            <Route
+              path="/applications"
+              element={<Page roles={INTERNAL}><ApplicationsPage /></Page>}
+            />
+            <Route path="/applications/new" element={<Page roles={INTERNAL}><NewApplicationPage /></Page>} />
             <Route
               path="/documents"
               element={<Page roles={INTERNAL}><DocumentsPage /></Page>}
@@ -154,8 +208,16 @@ export default function App() {
               element={<Page roles={[...ADMIN_MGR, "finance", "bank"]}><KycPage /></Page>}
             />
             <Route
+              path="/credit"
+              element={<Page roles={INTERNAL}><CreditPage /></Page>}
+            />
+            <Route
               path="/bank-process"
               element={<Page roles={INTERNAL}><BankProcessPage /></Page>}
+            />
+            <Route
+              path="/targets"
+              element={<Page roles={INTERNAL}><TargetsPage /></Page>}
             />
             <Route
               path="/financials"
@@ -188,26 +250,25 @@ export default function App() {
 
             <Route
               path="/partner-hub"
-              element={<Page roles={PARTNER}><PartnerHubPage /></Page>}
+              element={<Page roles={PARTNER}><PersonalPortal roles={["partner"]} fallback="/dashboard"><PartnerHubPage /></PersonalPortal></Page>}
             />
             <Route
               path="/my-applications"
-              element={<Page roles={["customer"]}><CustomerApplicationsPage /></Page>}
+              element={<Page roles={["customer"]}><PersonalPortal roles={["customer"]} fallback="/dashboard"><CustomerApplicationsPage /></PersonalPortal></Page>}
             />
 
-            {/* Finance department */}
-            <Route
-              path="/finance/verification"
-              element={<Page roles={FINANCE}><FinanceVerificationPage /></Page>}
-            />
-            <Route
-              path="/finance/eligibility"
-              element={<Page roles={FINANCE}><FinanceEligibilityPage /></Page>}
-            />
-            <Route
-              path="/finance/pending"
-              element={<Page roles={FINANCE}><FinancePendingPage /></Page>}
-            />
+            {/* These three were filed under "Finance department" during the
+                Stabilization Sprint's route-registry pass, but all three
+                render nothing but `credit_queue()`/`credit_dashboard()` —
+                two of the three literally titled themselves "Credit
+                department" in their own subtitle. That was a placeholder
+                categorization for orphan routes that predated a real Credit
+                workbench, not a deliberate second feature. Now that /credit
+                exists as the canonical page, these become aliases into it —
+                same pattern as the "Legacy aliases" below. */}
+            <Route path="/finance/verification" element={<Navigate to="/credit" replace />} />
+            <Route path="/finance/eligibility" element={<Navigate to="/credit" replace />} />
+            <Route path="/finance/pending" element={<Navigate to="/credit" replace />} />
 
             {/* Banking department */}
             <Route
@@ -226,32 +287,28 @@ export default function App() {
             {/* Partner panel */}
             <Route
               path="/partner/commissions"
-              element={<Page roles={PARTNER}><PartnerCommissionsPage /></Page>}
+              element={<Page roles={PARTNER}><PersonalPortal roles={["partner"]} fallback="/dashboard"><PartnerCommissionsPage /></PersonalPortal></Page>}
             />
             <Route
               path="/partner/payouts"
-              element={<Page roles={PARTNER}><PartnerPayoutsPage /></Page>}
+              element={<Page roles={PARTNER}><PersonalPortal roles={["partner"]} fallback="/dashboard"><PartnerPayoutsPage /></PersonalPortal></Page>}
             />
 
             {/* Customer portal */}
             <Route
               path="/customer/documents"
-              element={<Page roles={CUSTOMER}><CustomerDocumentsPage /></Page>}
+              element={<Page roles={CUSTOMER}><PersonalPortal roles={["customer"]} fallback="/dashboard"><CustomerDocumentsPage /></PersonalPortal></Page>}
             />
             <Route
               path="/customer/kyc"
-              element={<Page roles={CUSTOMER}><CustomerKycPage /></Page>}
+              element={<Page roles={CUSTOMER}><PersonalPortal roles={["customer"]} fallback="/dashboard"><CustomerKycPage /></PersonalPortal></Page>}
             />
             <Route
               path="/customer/support"
-              element={<Page roles={CUSTOMER}><CustomerSupportPage /></Page>}
+              element={<Page roles={CUSTOMER}><PersonalPortal roles={["customer"]} fallback="/dashboard"><CustomerSupportPage /></PersonalPortal></Page>}
             />
 
             {/* Employee */}
-            <Route
-              path="/employee/tasks"
-              element={<Page roles={EMPLOYEE}><EmployeeTasksPage /></Page>}
-            />
             <Route
               path="/employee/leads"
               element={<Page roles={EMPLOYEE}><EmployeeLeadsPage /></Page>}
@@ -302,19 +359,46 @@ export default function App() {
             <Route path="/performance" element={<Navigate to="/manager/performance" replace />} />
 
             <Route path="/roles" element={<Page roles={ADMIN}><RolesPage /></Page>} />
+            <Route path="/branches" element={<Page roles={ADMIN}><BranchesPage /></Page>} />
             <Route path="/activity" element={<Page roles={ADMIN_MGR}><ActivityLogPage /></Page>} />
             <Route path="/partners" element={<Page roles={ADMIN}><PartnersPage /></Page>} />
+            <Route path="/partners/new" element={<Page roles={ADMIN}><NewPartnerPage /></Page>} />
             {/* Was a `/products` → `/financials` redirect — RC-2 in its most
                 literal form (docs/RUNTIME_APPLICATION_AUDIT.md): "Products"
                 has its own nav entry, icon and permission gate
                 (`masters.view`), and was never the same feature as
                 Financials. Built for real against `data/products.ts`. */}
-            <Route path="/products" element={<Page roles={ADMIN}><ProductsPage /></Page>} />
-            {/* /tasks is a genuine alias: My Tasks appears under both
-                "Overview" and "Account" in the sidebar, and both should be
-                the same page, not two. */}
+            <Route path="/products" element={<Page roles={INTERNAL}><ProductsPage /></Page>} />
+            <Route path="/products/new" element={<Page roles={INTERNAL}><NewProductPage /></Page>} />
+            <Route path="/products/:id" element={<Page roles={INTERNAL}><ProductPage /></Page>} />
+            {/* Invoices Borofirst raises on banks for commission. */}
+            <Route path="/invoices" element={<Page roles={FINANCE}><InvoicesPage /></Page>} />
+            <Route path="/invoices/new" element={<Page roles={FINANCE}><NewInvoicePage /></Page>} />
+            <Route path="/invoices/:id" element={<Page roles={FINANCE}><InvoicePage /></Page>} />
+            {/* Screens declared in src/screens — one list drives their routes, menu entries and guard. */}
+            {SCREENS.map((s) => (
+              <Route key={s.id} path={s.path} element={<Page roles={INTERNAL}><ScreenHost id={s.id} /></Page>} />
+            ))}
+            <Route path="/setup" element={<Page roles={ADMIN}><SetupReadinessPage /></Page>} />
+            {/* Employee Master — the people record HR owns; /users stays the account screen. */}
+            <Route path="/employees" element={<Page roles={ADMIN_MGR}><EmployeeMasterPage /></Page>} />
+            <Route path="/employees/:id" element={<Page roles={ADMIN_MGR}><EmployeeProfilePage /></Page>} />
+            {/* Banks & Lenders — Bank Master, Bank Employee Master, Policy Matrix, and a lender's own profile page. */}
+            <Route path="/lenders" element={<Page roles={BANKING}><LendersPage /></Page>} />
+            <Route path="/lenders/contacts" element={<Page roles={BANKING}><BankContactsPage /></Page>} />
+            <Route path="/lenders/policies" element={<Page roles={BANKING}><PolicyMatrixPage /></Page>} />
+            <Route path="/lenders/:id" element={<Page roles={BANKING}><LenderProfilePage /></Page>} />
+            {/* /tasks is the one canonical, registry-backed URL for this page
+                — it used to also be reachable, unregistered, at
+                /employee/tasks, which is exactly the hidden-but-accessible
+                pattern this file's own registry check exists to catch (and
+                did, the moment that second route lost its own registry
+                entry). /employee/tasks is now a redirect, same as the
+                "Legacy aliases" above, so EmployeeDashboard's existing links
+                to it keep resolving. */}
             <Route path="/tasks" element={<Page roles={EMPLOYEE}><EmployeeTasksPage /></Page>} />
-            <Route path="/profile" element={<Page><SettingsPage /></Page>} />
+            <Route path="/employee/tasks" element={<Navigate to="/tasks" replace />} />
+            <Route path="/profile" element={<Page><ProfilePage /></Page>} />
             <Route path="/help" element={<Page><CustomerSupportPage /></Page>} />
           </Route>
 

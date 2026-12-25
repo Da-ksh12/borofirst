@@ -7,7 +7,6 @@
  * docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { HeartHandshake, Plus, Download } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -21,6 +20,7 @@ import { useLeads, type Lead } from "@/data/leads.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
 import { exportRows, type ExportColumn } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
+import CreateLeadModal from "@/pages/leads/_components/CreateLeadModal.tsx";
 
 const SCOPES = [
   { id: "All", label: "All" },
@@ -44,8 +44,8 @@ const EXPORT_COLUMNS: ExportColumn<Lead>[] = [
 
 export default function PartnerHubPage() {
   useRealtime("leads");
-  const navigate = useNavigate();
   const [scope, setScope] = useState("All");
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const list = useLeads({ status: scope === "All" ? undefined : scope, limit: 200 });
 
   const stats = useMemo(() => {
@@ -68,6 +68,17 @@ export default function PartnerHubPage() {
         <div>
           <p className="font-medium">{r.first_name} {r.last_name ?? ""}</p>
           <p className="text-xs text-muted-foreground font-mono">{r.lead_number}</p>
+        </div>
+      ),
+    },
+    {
+      id: "review",
+      header: "Branch review",
+      value: (r) => r.referral_decision ?? "pending",
+      cell: (r) => (
+        <div>
+          <StatusChip status={r.referral_decision ?? "pending"} size="sm" label={r.referral_decision === "returned" ? "Returned to you" : r.referral_decision ?? "Awaiting review"} />
+          {r.referral_note && <p className="mt-0.5 max-w-56 text-xs text-muted-foreground">{r.referral_note}</p>}
         </div>
       ),
     },
@@ -118,7 +129,7 @@ export default function PartnerHubPage() {
             >
               <Download className="w-3.5 h-3.5" /> Export
             </button>
-            <Button size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => navigate("/onboarding/customer")}>
+            <Button size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => setShowCreateModal(true)}>
               <Plus className="w-3.5 h-3.5" /> Submit Lead
             </Button>
           </>
@@ -152,10 +163,12 @@ export default function PartnerHubPage() {
           <PresetEmptyState
             preset="leads"
             filtered={scope !== "All"}
-            onAction={() => navigate("/onboarding/customer")}
+            onAction={() => setShowCreateModal(true)}
           />
         }
       />
+
+      <CreateLeadModal open={showCreateModal} onClose={() => setShowCreateModal(false)} />
     </div>
   );
 }

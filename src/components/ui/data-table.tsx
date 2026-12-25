@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { exportRows, type ExportColumn } from "@/lib/export.ts";
+import { useCanExport } from "@/permissions/exports.ts";
 import { Button } from "./button.tsx";
 import { Input } from "./input.tsx";
 import { Checkbox } from "./checkbox.tsx";
@@ -89,6 +90,16 @@ type DataTableProps<T> = {
   /** Turns off client sorting/filtering; the caller owns them. */
   serverSide?: boolean;
 
+  /**
+   * Row to jump to and briefly highlight — set this to a just-created row's
+   * id right after a successful create. Without it, a new row lands wherever
+   * sort order puts it, which on an alphabetically-sorted, multi-page table
+   * is very often off the visible first page: the create genuinely
+   * succeeded, but nothing on screen changes, and it reads as if it silently
+   * failed. Change the value (even to the same id) to re-trigger the jump.
+   */
+  focusRowId?: string | null;
+
   className?: string;
   /** Accessible name for the table. */
   caption?: string;
@@ -116,9 +127,11 @@ export function DataTable<T>({
   pageSize = 25,
   exportFileName = "export",
   serverSide = false,
+  focusRowId = null,
   className,
   caption,
 }: DataTableProps<T>) {
+  const canExport = useCanExport();
   const [search, setSearch] = React.useState("");
   const [sort, setSort] = React.useState<SortState>(null);
   const [page, setPage] = React.useState(0);
@@ -126,6 +139,7 @@ export function DataTable<T>({
   const [hidden, setHidden] = React.useState<Set<string>>(
     () => new Set(columns.filter((c) => c.hidden).map((c) => c.id)),
   );
+  const [highlightId, setHighlightId] = React.useState<string | null>(null);
 
   const visibleColumns = columns.filter((c) => !hidden.has(c.id));
 
@@ -185,6 +199,23 @@ export function DataTable<T>({
   React.useEffect(() => {
     setPage(0);
   }, [search, sort]);
+
+  // Jump to whichever page `focusRowId` landed on (sort/filter decide that,
+  // not the caller) and flash it, so a just-created row is never left
+  // sitting off-screen looking like the create did nothing. `sorted` is a
+  // dependency so this retries once the post-create refetch actually lands
+  // the row in `data` — the id often arrives a render or two before that.
+  const handledFocusId = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!focusRowId || handledFocusId.current === focusRowId) return;
+    const index = sorted.findIndex((row) => getRowId(row) === focusRowId);
+    if (index === -1) return;
+    handledFocusId.current = focusRowId;
+    setPage(Math.floor(index / pageSize));
+    setHighlightId(focusRowId);
+    const timer = setTimeout(() => setHighlightId(null), 2500);
+    return () => clearTimeout(timer);
+  }, [focusRowId, sorted, getRowId, pageSize]);
 
   // ── Selection ──────────────────────────────────────────────────────────────
   const pageIds = pageRows.map(getRowId);
@@ -331,6 +362,7 @@ export function DataTable<T>({
         </DropdownMenu>
 
         {/* Export */}
+        {canExport && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="sm" variant="outline" aria-label="Export data">
@@ -351,6 +383,7 @@ export function DataTable<T>({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        )}
       </div>
 
       {/* ── Empty ───────────────────────────────────────────────────────── */}
@@ -404,7 +437,9 @@ export function DataTable<T>({
                           "whitespace-nowrap px-3 py-2.5 text-xs font-semibold text-muted-foreground",
                           c.align === "right" && "text-right",
                           c.align === "center" && "text-center",
-                          !c.align && "text-left",
+                          // "left" (and no setting) must be written out: a heading cell is centred by the browser
+                          // unless told otherwise, which left every heading floating away from its column.
+                          (c.align === "left" || !c.align) && "text-left",
                         )}
                       >
                         {c.sortable && c.value ? (
@@ -438,13 +473,15 @@ export function DataTable<T>({
                 {pageRows.map((row) => {
                   const id = getRowId(row);
                   const isSelected = selected.has(id);
+                  const isHighlighted = id === highlightId;
                   return (
                     <tr
                       key={id}
                       onClick={onRowClick ? () => onRowClick(row) : undefined}
                       className={cn(
-                        "border-t transition-colors duration-[--duration-fast]",
-                        isSelected ? "bg-primary/5" : "hover:bg-muted/40",
+                        "border-t transition-colors",
+                        isHighlighted ? "duration-1000 bg-primary/15" : "duration-[--duration-fast]",
+                        !isHighlighted && (isSelected ? "bg-primary/5" : "hover:bg-muted/40"),
                         onRowClick && "cursor-pointer",
                       )}
                     >
@@ -485,13 +522,15 @@ export function DataTable<T>({
           <ul className="divide-y md:hidden">
             {pageRows.map((row) => {
               const id = getRowId(row);
+              const isHighlighted = id === highlightId;
               const [primary, ...rest] = visibleColumns.filter((c) => !c.hideOnMobile);
               return (
                 <li key={id}>
                   <div
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={cn(
-                      "flex flex-col gap-2 p-4",
+                      "flex flex-col gap-2 p-4 transition-colors",
+                      isHighlighted ? "duration-1000 bg-primary/15" : "duration-[--duration-fast]",
                       onRowClick && "cursor-pointer active:bg-muted/50",
                     )}
                   >

@@ -1,4 +1,5 @@
 import { motion } from "motion/react";
+import { Link } from "react-router-dom";
 import { SignInButton } from "@/components/ui/signin.tsx";
 import { Authenticated, Unauthenticated } from "@/providers/auth-gates.tsx";
 import {
@@ -100,8 +101,8 @@ export default function HeroSection() {
                   </a>
                 </Unauthenticated>
                 <Authenticated>
-                  <a
-                    href="/dashboard"
+                  <Link
+                    to="/dashboard"
                     className="h-14 px-8 rounded-2xl text-base font-bold flex items-center gap-2 cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-xl"
                     style={{
                       background: "linear-gradient(135deg, oklch(0.38 0.12 245) 0%, oklch(0.28 0.12 250) 100%)",
@@ -111,7 +112,7 @@ export default function HeroSection() {
                   >
                     Go to Dashboard
                     <ArrowRight className="w-5 h-5" />
-                  </a>
+                  </Link>
                 </Authenticated>
                 <a
                   href="#partners"
@@ -130,10 +131,21 @@ export default function HeroSection() {
 
               {/* Secondary CTAs */}
               <div className="flex items-center gap-6 text-sm">
-                <a href="#track" className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer font-medium">
-                  <FileText className="w-4 h-4" />
-                  Track Application
-                </a>
+                <Unauthenticated>
+                  <SignInButton
+                    variant="ghost"
+                    showIcon={false}
+                    signInText="Track Application"
+                    aria-label="Track Application"
+                    className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer font-medium h-auto p-0"
+                  />
+                </Unauthenticated>
+                <Authenticated>
+                  <Link to="/my-applications" className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer font-medium">
+                    <FileText className="w-4 h-4" />
+                    Track Application
+                  </Link>
+                </Authenticated>
                 <span className="w-1 h-1 rounded-full bg-border" />
                 <a href="#services" className="flex items-center gap-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer font-medium">
                   <TrendingUp className="w-4 h-4" />

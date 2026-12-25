@@ -12,7 +12,7 @@
  *   • Offline banner driven by real connection state
  */
 import { useState, useEffect } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "@/components/Sidebar.tsx";
 import TopNav from "@/components/TopNav.tsx";
 import { BottomNav } from "@/components/BottomNav.tsx";
@@ -26,11 +26,15 @@ import { SignInButton } from "@/components/ui/signin.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { BorofirstLogo } from "@/components/BorofirstLogo.tsx";
 import { useIam } from "@/hooks/use-iam.ts";
+import { useExportGuard } from "@/permissions/exports.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
+import CommandPalette from "@/components/CommandPalette.tsx";
+import { LeafLoader, PageTransition } from "@/components/motion/primitives.tsx";
 
 const COLLAPSED_KEY = "bf_sidebar_collapsed";
 
 function AppShellInner() {
+  useExportGuard();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -42,6 +46,7 @@ function AppShellInner() {
 
   // One RPC already loaded identity, department, roles and permissions.
   const { context } = useIam();
+  const location = useLocation();
 
   // `useRealtime("global")` (notifications/tasks/assignments) was defined
   // in the realtime registry but never actually mounted anywhere in the
@@ -109,54 +114,22 @@ function AppShellInner() {
             "pb-[calc(var(--bottom-nav-height)+env(safe-area-inset-bottom))] lg:pb-0"
           }
         >
-          <Outlet />
+          <PageTransition routeKey={location.pathname}>
+            <Outlet />
+          </PageTransition>
         </main>
 
         <BottomNav />
       </div>
+      <CommandPalette />
     </div>
   );
 }
 
 function LoadingShell() {
   return (
-    <div
-      className="flex h-[100dvh] overflow-hidden bg-background"
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-    >
-      <span className="sr-only">Loading Borofirst</span>
-
-      <div className="sidebar-gradient hidden h-full w-64 flex-shrink-0 flex-col gap-4 p-4 lg:flex">
-        <Skeleton className="h-7 w-28 rounded-lg bg-white/10" />
-        <Skeleton className="h-10 w-full rounded-xl bg-white/10" />
-        {Array.from({ length: 7 }).map((_, i) => (
-          <Skeleton key={i} className="h-8 w-full rounded-lg bg-white/10" />
-        ))}
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-14 items-center gap-3 border-b px-5">
-          <Skeleton className="h-5 w-40" />
-          <div className="flex-1" />
-          <Skeleton className="hidden h-8 w-40 rounded-lg sm:block" />
-          <Skeleton className="size-8 rounded-lg" />
-          <Skeleton className="h-8 w-28 rounded-xl" />
-        </div>
-        <div className="space-y-4 p-4 sm:p-6">
-          <Skeleton className="h-8 w-56 rounded-lg" />
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-28 rounded-2xl" />
-            ))}
-          </div>
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Skeleton className="h-52 rounded-2xl lg:col-span-2" />
-            <Skeleton className="h-52 rounded-2xl" />
-          </div>
-        </div>
-      </div>
+    <div className="paper-grain flex h-[100dvh] items-center justify-center bg-background" aria-busy="true">
+      <LeafLoader size={72} label="Loading Borofirst…" />
     </div>
   );
 }

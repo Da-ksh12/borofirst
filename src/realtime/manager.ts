@@ -40,6 +40,10 @@ type StateListener = (state: ConnectionState) => void;
 type Entry = {
   channel: RealtimeChannel;
   refCount: number;
+  /** What this channel last reported: true = receiving, false = failed, undefined = not heard from yet. */
+  ok?: boolean;
+  /** Tells a late message from a channel that was already closed apart from the current one. */
+  token: symbol;
 };
 
 class RealtimeManager {
@@ -115,8 +119,9 @@ class RealtimeManager {
       return () => this.release(key);
     }
 
-    this.setState("connecting");
+    if (this.entries.size === 0) this.setState("connecting");
 
+    const token = Symbol(key);
     const channel = supabase
       .channel(`bf:${key}`)
       .on(
@@ -135,26 +140,17 @@ class RealtimeManager {
         },
       )
       .subscribe((status, err) => {
-        switch (status) {
-          case "SUBSCRIBED":
-            this.setState("connected");
-            break;
-          case "CHANNEL_ERROR":
-            log.warn(`Channel error on "${key}"`, err);
-            this.setState("disconnected");
-            break;
-          case "TIMED_OUT":
-            log.warn(`Channel timed out on "${key}"`);
-            this.setState("disconnected");
-            break;
-          case "CLOSED":
-            // Expected during teardown; only a signal if channels remain.
-            if (this.entries.size > 0) this.setState("disconnected");
-            break;
-        }
+        // Leaving a page closes its channel, and that "CLOSED" is not a lost connection: ignore anything from a
+        // channel that is no longer in use (it used to switch the "disconnected" banner on for every page after).
+        const entry = this.entries.get(key);
+        if (!entry || entry.token !== token) return;
+        if (status === "CHANNEL_ERROR") log.warn(`Channel error on "${key}"`, err);
+        if (status === "TIMED_OUT") log.warn(`Channel timed out on "${key}"`);
+        entry.ok = status === "SUBSCRIBED";
+        this.recompute();
       });
 
-    this.entries.set(key, { channel, refCount: 1 });
+    this.entries.set(key, { channel, refCount: 1, token });
     log.debug(`Subscribed to "${key}" (${this.entries.size} channel(s) open)`);
 
     return () => this.release(key);
@@ -168,11 +164,22 @@ class RealtimeManager {
     if (entry.refCount > 0) return;
 
     const supabase = getSupabase();
+    this.entries.delete(key); // first, so the channel's own "closed" message is ignored
     void supabase?.removeChannel(entry.channel);
-    this.entries.delete(key);
     log.debug(`Released "${key}" (${this.entries.size} channel(s) open)`);
 
-    if (this.entries.size === 0) this.setState("disabled");
+    this.recompute();
+  }
+
+  /**
+   * The connection is shared: if any channel is receiving, we are live, even when one table's channel failed.
+   * "Disconnected" only when channels have answered and none of them is receiving.
+   */
+  private recompute(): void {
+    const all = [...this.entries.values()];
+    if (all.length === 0) this.setState("disabled");
+    else if (all.some((e) => e.ok === true)) this.setState("connected");
+    else if (all.some((e) => e.ok === false)) this.setState("disconnected");
   }
 
   // ── Coalesced invalidation ─────────────────────────────────────────────────

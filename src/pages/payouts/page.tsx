@@ -36,6 +36,10 @@ import {
 import { formatCurrency, formatCurrencyCompact } from "@/data/client.ts";
 import { useIam } from "@/hooks/use-iam.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { rpc } from "@/data/client.ts";
+import { useQueryClient } from "@tanstack/react-query";
+import { Input } from "@/components/ui/input.tsx";
+import { Field, FormError, FormFooter, FormModal } from "@/components/ui/form-modal.tsx";
 
 const SCOPES = [
   { id: "All", label: "All" },
@@ -47,7 +51,12 @@ const SCOPES = [
 
 function RowActions({ row }: { row: Payout }) {
   const update = useUpdatePayoutStatus();
+  const qc = useQueryClient();
   const { context } = useIam();
+  const [paying, setPaying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [f, setF] = useState({ utr: "", on: new Date().toISOString().slice(0, 10), method: "neft", remarks: "" });
 
   const canApprove = context?.permissions.has("payouts.approve") ?? false;
   if (!canApprove || (row.status !== "pending_approval" && row.status !== "approved")) {
@@ -64,19 +73,57 @@ function RowActions({ row }: { row: Payout }) {
       },
     );
 
+  const pay = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!f.utr.trim()) return setError("Enter the bank transaction reference (UTR).");
+    setBusy(true);
+    try {
+      await rpc("confirm_payout_payment", { p_payout_id: row.id, p_utr: f.utr.trim(), p_paid_on: f.on, p_method: f.method, p_remarks: f.remarks.trim() || null });
+      toast.success("Payment recorded");
+      void qc.invalidateQueries();
+      setPaying(false);
+    } catch (err) {
+      setError(toAppError(err).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="flex gap-1">
+    <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
       <Button
         size="icon"
         variant="ghost"
-        aria-label={row.status === "pending_approval" ? "Approve" : "Mark paid"}
-        onClick={() => set(row.status === "pending_approval" ? "approved" : "completed")}
+        aria-label={row.status === "pending_approval" ? "Approve" : "Record payment"}
+        onClick={() => (row.status === "pending_approval" ? set("approved") : setPaying(true))}
       >
         <Check className="size-4 text-success" />
       </Button>
       <Button size="icon" variant="ghost" aria-label="Mark failed" onClick={() => set("failed")}>
         <X className="size-4 text-danger" />
       </Button>
+      {paying && (
+        <FormModal open onClose={() => setPaying(false)} busy={busy} title="Record payment" icon={Check}>
+          <form onSubmit={(e) => void pay(e)} noValidate className="space-y-4 px-6 py-5 text-left">
+            {error && <FormError>{error}</FormError>}
+            <Field label="Bank reference (UTR)" required><Input aria-label="Bank reference (UTR)" value={f.utr} onChange={(e) => setF({ ...f, utr: e.target.value })} className="h-9 text-sm" /></Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Paid on" required><Input aria-label="Paid on" type="date" value={f.on} onChange={(e) => setF({ ...f, on: e.target.value })} className="h-9 text-sm" /></Field>
+              <Field label="Method">
+                <select aria-label="Method" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm">
+                  {["neft", "rtgs", "imps", "upi", "cheque", "bank_transfer"].map((m) => <option key={m} value={m}>{m.replace(/_/g, " ").toUpperCase()}</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label="Remarks"><Input aria-label="Remarks" value={f.remarks} onChange={(e) => setF({ ...f, remarks: e.target.value })} className="h-9 text-sm" /></Field>
+            <FormFooter>
+              <Button type="button" variant="outline" className="flex-1 cursor-pointer" onClick={() => setPaying(false)}>Cancel</Button>
+              <Button type="submit" className="flex-1 cursor-pointer" disabled={busy}>{busy ? "Saving…" : "Record payment"}</Button>
+            </FormFooter>
+          </form>
+        </FormModal>
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@
  */
 import { useContext, useMemo } from "react";
 import { IamContext, type IamState } from "@/providers/iam-context.ts";
+import { useWiringReady } from "@/permissions/wiring.ts";
 import {
   actionsFor,
   can,
@@ -58,6 +59,16 @@ export type PermissionApi = {
   hasScope: (minimum: ScopeLevel) => boolean;
   owns: (resource: OwnableResource) => boolean;
   check: (req: AccessRequirement) => AccessResult;
+  /** True once the database rules of migration 0092 are installed. */
+  wired: boolean;
+  /**
+   * A restrictive tick (export, delete, …). Super Admin, or the person holds `code`. While the database
+   * rules are not installed yet, `legacy` decides instead: `true` = allowed, or a code (or list of
+   * codes) the person must hold. See src/permissions/wiring.ts.
+   */
+  allow: (code: PermissionCode, legacy?: boolean | PermissionCode | PermissionCode[]) => boolean;
+  /** Same, for several ticks where any one is enough. */
+  allowAny: (codes: PermissionCode[], legacy?: boolean | PermissionCode | PermissionCode[]) => boolean;
 };
 
 /**
@@ -68,9 +79,12 @@ export type PermissionApi = {
  */
 export function usePermissions(): PermissionApi {
   const ctx = useAuthContext();
+  const wired = useWiringReady(!!ctx);
 
-  return useMemo<PermissionApi>(
-    () => ({
+  return useMemo<PermissionApi>(() => {
+    const legacyOk = (legacy: boolean | PermissionCode | PermissionCode[] | undefined) =>
+      legacy === true || (typeof legacy === "string" && hasPermission(ctx, legacy)) || (Array.isArray(legacy) && canAny(ctx, legacy));
+    return {
       can: (resource, action) => can(ctx, resource, action),
       has: (code) => hasPermission(ctx, code),
       canAny: (codes) => canAny(ctx, codes),
@@ -85,9 +99,11 @@ export function usePermissions(): PermissionApi {
       hasScope: (minimum) => hasScope(ctx, minimum),
       owns: (resource) => ownsResource(ctx, resource),
       check: (req) => checkAccess(ctx, req),
-    }),
-    [ctx],
-  );
+      wired,
+      allow: (code, legacy) => isSuperAdmin(ctx) || hasPermission(ctx, code) || (!wired && legacyOk(legacy)),
+      allowAny: (codes, legacy) => isSuperAdmin(ctx) || canAny(ctx, codes) || (!wired && legacyOk(legacy)),
+    };
+  }, [ctx, wired]);
 }
 
 /** Current user's roles. Empty when signed out. */

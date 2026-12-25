@@ -1,4 +1,7 @@
 import { Phone, Mail, MapPin, ArrowRight, Shield, Lock, CheckCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { SignInButton } from "@/components/ui/signin.tsx";
+import { Authenticated, Unauthenticated } from "@/providers/auth-gates.tsx";
 
 const QUICK_LINKS = [
   { label: "Home Loan", href: "#services" },
@@ -13,16 +16,15 @@ const COMPANY_LINKS = [
   { label: "How It Works", href: "#how-it-works" },
   { label: "Partner Programme", href: "#partners" },
   { label: "FAQ", href: "#faq" },
-  { label: "Track Application", href: "#track" },
-  { label: "Careers", href: "#" },
-  { label: "About Us", href: "#" },
+  { label: "Careers", href: "/legal/careers" },
+  { label: "About Us", href: "/legal/about-us" },
 ];
 
 const LEGAL_LINKS = [
-  { label: "Privacy Policy", href: "#" },
-  { label: "Terms of Service", href: "#" },
-  { label: "Cookie Policy", href: "#" },
-  { label: "Grievance Redressal", href: "#" },
+  { label: "Privacy Policy", href: "/legal/privacy-policy" },
+  { label: "Terms of Service", href: "/legal/terms-of-service" },
+  { label: "Cookie Policy", href: "/legal/cookie-policy" },
+  { label: "Grievance Redressal", href: "/legal/grievance" },
 ];
 
 export default function LandingFooter() {
@@ -120,6 +122,26 @@ export default function LandingFooter() {
                   </a>
                 </li>
               ))}
+              <li>
+                <Unauthenticated>
+                  <SignInButton
+                    variant="ghost"
+                    showIcon={false}
+                    signInText="Track Application"
+                    aria-label="Track Application"
+                    className="text-sm text-white/60 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 group h-auto p-0 justify-start"
+                  />
+                </Unauthenticated>
+                <Authenticated>
+                  <Link
+                    to="/my-applications"
+                    className="text-sm text-white/60 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5 group"
+                  >
+                    <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity -ml-4 group-hover:ml-0 duration-200" />
+                    Track Application
+                  </Link>
+                </Authenticated>
+              </li>
             </ul>
           </div>
 

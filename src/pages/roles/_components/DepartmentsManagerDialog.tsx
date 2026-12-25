@@ -6,7 +6,7 @@
  * tasks and queues reference a department by id, and it must not silently
  * vanish from their history. Deactivate instead.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog.tsx";
@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch.tsx";
 import { Building2, Plus, Loader2, Users } from "lucide-react";
 import { notify } from "@/lib/toast.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { cn } from "@/lib/utils.ts";
 import {
   useManagedDepartments, useCreateDepartment, useSetDepartmentActive,
 } from "@/data/org.ts";
@@ -33,6 +34,18 @@ export default function DepartmentsManagerDialog({ open, onClose, canWrite }: Pr
   const setActive = useSetDepartmentActive();
 
   const [form, setForm] = useState({ code: "", name: "" });
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+
+  // The list has no pagination, but it does sit in a fixed-height scroll
+  // area — a new department appended below the fold looked exactly like the
+  // add silently failed. Scroll to it and flash it instead.
+  useEffect(() => {
+    if (!highlightId) return;
+    rowRefs.current.get(highlightId)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const timer = setTimeout(() => setHighlightId(null), 2500);
+    return () => clearTimeout(timer);
+  }, [highlightId]);
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -41,9 +54,10 @@ export default function DepartmentsManagerDialog({ open, onClose, canWrite }: Pr
       return;
     }
     try {
-      await create.mutateAsync({ code: form.code.trim().toUpperCase(), name: form.name.trim() });
+      const id = await create.mutateAsync({ code: form.code.trim().toUpperCase(), name: form.name.trim() });
       notify.success(`Department "${form.name}" added`);
       setForm({ code: "", name: "" });
+      setHighlightId(id);
     } catch (err) {
       notify.error(toAppError(err).message, "Could not create department");
     }
@@ -71,11 +85,18 @@ export default function DepartmentsManagerDialog({ open, onClose, canWrite }: Pr
             <p className="text-xs text-muted-foreground py-4 text-center">No departments yet — add the first one below.</p>
           ) : (
             (departments.data ?? []).map((d) => (
-              <div key={d.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50">
+              <div
+                key={d.id}
+                ref={(el) => { if (el) rowRefs.current.set(d.id, el); else rowRefs.current.delete(d.id); }}
+                className={cn(
+                  "flex items-center justify-between gap-2 px-3 py-2 rounded-lg transition-colors",
+                  d.id === highlightId ? "duration-1000 bg-primary/15" : "duration-[--duration-fast] bg-muted/50",
+                )}
+              >
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <p className="text-sm font-medium text-slate-800 truncate">{d.name}</p>
-                    <span className="text-[10px] font-mono text-slate-400">{d.code}</span>
+                    <p className="text-sm font-medium text-foreground truncate">{d.name}</p>
+                    <span className="text-[10px] font-mono text-muted-foreground">{d.code}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground">
@@ -102,8 +123,8 @@ export default function DepartmentsManagerDialog({ open, onClose, canWrite }: Pr
         </div>
 
         {canWrite && (
-          <form onSubmit={handleAdd} className="space-y-3 pt-3 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-600">Add Department</p>
+          <form onSubmit={handleAdd} className="space-y-3 pt-3 border-t border-border">
+            <p className="text-xs font-semibold text-muted-foreground">Add Department</p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Code *</Label>
@@ -119,7 +140,6 @@ export default function DepartmentsManagerDialog({ open, onClose, canWrite }: Pr
               size="sm"
               disabled={create.isPending}
               className="gap-1.5 text-xs cursor-pointer"
-              style={{ background: "linear-gradient(135deg, oklch(0.45 0.14 260), oklch(0.38 0.14 265))" }}
             >
               {create.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               Add Department

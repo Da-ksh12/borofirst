@@ -15,6 +15,16 @@ node_modules
 .eslintcache
 tsconfig.tsbuildinfo
 
+# Android — build outputs and machine-local Gradle cache. The Android
+# PROJECT itself (android/) is committed; only what a build generates is
+# excluded. See android/.gitignore for the rest (build/, .gradle/, etc).
+/.gradle-home
+/android/app/build
+/android/build
+/android/.gradle
+*.apk
+*.aab
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

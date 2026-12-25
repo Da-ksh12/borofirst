@@ -7,7 +7,7 @@
  * docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useMemo } from "react";
-import { UserCheck, Download } from "lucide-react";
+import { UserCheck } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
@@ -96,14 +96,6 @@ export default function ManagerPerformancePage() {
         subtitle="Team leaderboard — Credit, Banking and Operations activity, last 30 days."
         icon={UserCheck}
         iconColor="oklch(0.45 0.14 260)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {report.isLoading ? (

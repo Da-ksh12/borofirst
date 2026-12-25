@@ -296,6 +296,12 @@ export const EMPTY_PRESETS = {
     title: "No matches found",
     description: "Check the spelling, or try a broader term.",
   },
+  targets: {
+    title: "No targets set yet",
+    description:
+      "Branch, RSM and NSM performance targets will appear here with live achievement once one is created.",
+    actionLabel: "New target",
+  },
 } as const;
 
 export type EmptyPresetKey = keyof typeof EMPTY_PRESETS;

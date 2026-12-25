@@ -9,6 +9,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireSupabase } from "@/supabase/client.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { assertUpdated } from "@/data/client.ts";
 import { isSupabaseConfigured } from "@/lib/env.ts";
 import { useAuthContext } from "@/hooks/use-iam.ts";
 
@@ -96,11 +97,16 @@ export function useCreateDepartment() {
   const qc = useQueryClient();
   const companyId = useMyCompanyId();
   return useMutation({
-    mutationFn: async (input: NewDepartment) => {
+    mutationFn: async (input: NewDepartment): Promise<string> => {
       if (!companyId.data) throw toAppError(new Error("Could not resolve your company — try again in a moment"));
       const supabase = requireSupabase();
-      const { error } = await supabase.from("departments").insert({ ...input, company_id: companyId.data });
+      const { data, error } = await supabase
+        .from("departments")
+        .insert({ ...input, company_id: companyId.data })
+        .select("id")
+        .single();
       if (error) throw toAppError(error);
+      return (data as { id: string }).id;
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["departments"] }),
   });
@@ -114,14 +120,15 @@ export function useSetDepartmentActive() {
   return useMutation({
     mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("departments").update({ is_active: isActive }).eq("id", id);
+      const { data, error } = await supabase.from("departments").update({ is_active: isActive }).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["departments"] }),
   });
 }
 
-export type Designation = { id: string; code: string; name: string; department_id: string };
+export type Designation = { id: string; code: string; name: string; department_id: string; salary_min: number | null; salary_max: number | null };
 
 export function useDesignations() {
   return useQuery({
@@ -132,7 +139,7 @@ export function useDesignations() {
       const supabase = requireSupabase();
       const { data, error } = await supabase
         .from("designations")
-        .select("id,code,name,department_id")
+        .select("id,code,name,department_id,salary_min,salary_max")
         .is("deleted_at", null)
         .order("name");
       if (error) throw toAppError(error);
@@ -161,7 +168,7 @@ export function useOrgUnits() {
   });
 }
 
-export type ActiveRole = { code: string; name: string; scope_level: string; is_system: boolean };
+export type ActiveRole = { code: string; name: string; scope_level: string; is_system: boolean; role_permissions?: { count: number }[] };
 
 /** Lightweight picker list — `useRoles()` in data/roles.ts additionally
  *  aggregates permission/user counts for the admin Roles page, which this
@@ -175,13 +182,13 @@ export function useActiveRoles() {
       const supabase = requireSupabase();
       const { data, error } = await supabase
         .from("roles")
-        .select("code,name,scope_level,is_system")
+        .select("code,name,scope_level,is_system,role_permissions(count)")
         .eq("is_active", true)
         .eq("principal_type", "employee")
         .is("deleted_at", null)
         .order("name");
       if (error) throw toAppError(error);
-      return (data ?? []) as ActiveRole[];
+      return (data ?? []) as unknown as ActiveRole[];
     },
   });
 }

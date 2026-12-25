@@ -78,7 +78,11 @@ $suites = @(
   @{ db = "bf_test_engine"; file = "$root\database\tests\engine_test.sql";    name = "Phase 06 - business engine" },
   @{ db = "bf_test_loan";   file = "$root\database\tests\loan_processing_test.sql"; name = "Phase 08 - loan processing" },
   @{ db = "bf_test_prop";   file = "$root\database\tests\property_verification_test.sql"; name = "Phase 09 - property verification" },
-  @{ db = "bf_test_fin";    file = "$root\database\tests\financial_operations_test.sql"; name = "Phase 10 - financial operations" }
+  @{ db = "bf_test_fin";    file = "$root\database\tests\financial_operations_test.sql"; name = "Phase 10 - financial operations" },
+  @{ db = "bf_test_leadconv"; file = "$root\database\tests\lead_conversion_test.sql"; name = "Lead conversion (0063)" },
+  @{ db = "bf_test_onb";      file = "$root\database\tests\onboarding_test.sql"; name = "Partner onboarding (0078)" },
+  @{ db = "bf_test_hr";       file = "$root\database\tests\hr_recruitment_test.sql"; name = "HR recruitment (0079)" },
+  @{ db = "bf_test_leadref";  file = "$root\database\tests\lead_referral_test.sql"; name = "Lead referral controls (0080)" }
 )
 
 $anyFail = 0

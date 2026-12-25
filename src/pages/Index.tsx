@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { Authenticated } from "@/providers/auth-gates.tsx";
 import LandingNav from "./_components/landing/LandingNav.tsx";
 import HeroSection from "./_components/landing/HeroSection.tsx";
@@ -32,12 +33,16 @@ export default function Index() {
 }
 
 function RedirectToDashboard() {
+  const navigate = useNavigate();
   const ref = useRef(false);
   useEffect(() => {
     if (!ref.current) {
       ref.current = true;
-      window.location.href = "/dashboard";
+      // A hard navigation here (the previous `window.location.href`) reloads
+      // the whole app and aborts any request still in flight from the
+      // sign-in that just completed — including the login-attempt audit log.
+      navigate("/dashboard", { replace: true });
     }
-  }, []);
+  }, [navigate]);
   return null;
 }

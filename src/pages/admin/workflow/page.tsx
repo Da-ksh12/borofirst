@@ -10,7 +10,7 @@
  * docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useMemo, useState } from "react";
-import { GitMerge, Download, Workflow } from "lucide-react";
+import { GitMerge, Workflow } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -84,14 +84,6 @@ export default function AdminWorkflowPage() {
         subtitle="Admin view — monitor all workflow instances across departments."
         icon={GitMerge}
         iconColor="oklch(0.45 0.14 260)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {instances.isLoading ? (

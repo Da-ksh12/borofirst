@@ -1,0 +1,15 @@
+import { launch, openAs, startServer, stopServer, sql } from "./lib.mjs";
+startServer(4190);
+const browser = await launch();
+const empId = sql(`select e.id from employees e join users u on u.id=e.user_id where u.email='rm1@borofirst.test'`);
+const { pg, log, go } = await openAs(browser, "superadmin@borofirst.test", { width: 1366, height: 768, base: "http://localhost:4190" });
+await go(`/employees/${empId}?tab=finance`, 2000);
+await pg.getByRole("button", { name: /add account/i }).first().click(); await pg.waitForTimeout(500);
+const d = pg.locator("[role=dialog]").last();
+const inp = (label) => d.locator(`xpath=.//label[starts-with(normalize-space(.), "${label}")]/following-sibling::*[1]`).first().locator("xpath=self::input | .//input").first();
+await inp("Bank name").fill("HDFC Bank"); await inp("Account number").fill("50100012345678"); await inp("IFSC code").fill("hdfc0001234");
+await d.getByRole("button", { name: /add account/i }).click(); await pg.waitForTimeout(1500);
+console.log("dialog text:", (await d.innerText().catch(() => "closed")).replace(/\s+/g, " ").slice(0, 400));
+console.log("http:", JSON.stringify(log.http.map((h) => `${h.status} ${h.method} ${h.path} ${h.resBody.slice(0, 160)} REQ:${h.reqBody?.slice(0, 200)}`)));
+console.log("toasts:", JSON.stringify(log.toasts));
+await browser.close(); stopServer();

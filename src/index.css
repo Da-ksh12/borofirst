@@ -18,12 +18,24 @@
    component.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* ── Fonts (self-hosted, latin subset; files live in public/fonts) ───────── */
+@font-face {
+  font-family: "Figtree Variable";
+  font-style: normal; font-display: swap; font-weight: 300 900;
+  src: url("/fonts/figtree-latin-wght-normal.woff2") format("woff2-variations");
+}
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("/fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
 @theme inline {
   --font-sans:
-    "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Figtree Variable", "Figtree", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
     "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   --font-mono:
-    "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
   --font-serif:
     "Noto Serif", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
@@ -116,90 +128,90 @@
   --radius: 0.75rem;
 
   /* ── Brand primitives ──────────────────────────────────────────────────── */
-  --brand-navy: oklch(0.38 0.12 245);
-  --brand-green: oklch(0.54 0.15 155);
+  --brand-navy: oklch(0.246 0.066 254);
+  --brand-green-deep: oklch(0.510 0.123 156);
+  --brand-blue: oklch(0.523 0.117 245);
+  --leaf: 1.4rem 0.4rem 1.4rem 0.4rem;
+  --leaf-sm: 0.9rem 0.3rem 0.9rem 0.3rem;
+  --brand-green: oklch(0.674 0.165 155);
 
   /* ── Core ──────────────────────────────────────────────────────────────── */
-  --background: oklch(0.975 0.005 220);
-  --foreground: oklch(0.18 0.03 240);
+  --background: oklch(0.973 0.006 138);
+  --foreground: oklch(0.238 0.063 258);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.03 240);
+  --card-foreground: oklch(0.238 0.063 258);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.03 240);
-  --primary: oklch(0.38 0.12 245);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.94 0.02 220);
-  --secondary-foreground: oklch(0.25 0.06 245);
-  --muted: oklch(0.94 0.01 220);
-  --muted-foreground: oklch(0.52 0.04 240);
-  --accent: oklch(0.54 0.15 155);
-  --accent-foreground: oklch(0.99 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.89 0.015 230);
-  --input: oklch(0.92 0.01 225);
-  --ring: oklch(0.38 0.12 245);
+  --popover-foreground: oklch(0.238 0.063 258);
+  --primary: oklch(0.510 0.123 156);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.959 0.013 241);
+  --secondary-foreground: oklch(0.458 0.102 245);
+  --muted: oklch(0.953 0.010 141);
+  --muted-foreground: oklch(0.517 0.039 251);
+  --accent: oklch(0.957 0.023 162);
+  --accent-foreground: oklch(0.238 0.063 258);
+  --destructive: oklch(0.513 0.168 27);
+  --border: oklch(0.921 0.011 150);
+  --input: oklch(0.888 0.015 152);
+  --ring: oklch(0.674 0.165 155);
 
   /* ── Surfaces ──────────────────────────────────────────────────────────── */
   --surface: oklch(1 0 0);
   --surface-raised: oklch(1 0 0);
-  --surface-sunken: oklch(0.965 0.006 220);
+  --surface-sunken: oklch(0.953 0.010 141);
   --surface-overlay: oklch(1 0 0 / 82%);
 
   /* ── Status ────────────────────────────────────────────────────────────── */
-  --status-success: oklch(0.54 0.15 155);
-  --status-success-fg: oklch(0.38 0.11 155);
-  --status-success-bg: oklch(0.955 0.035 155);
-  --status-success-border: oklch(0.88 0.06 155);
+  --status-success: oklch(0.510 0.123 156);
+  --status-success-fg: oklch(0.36 0.09 157);
+  --status-success-bg: oklch(0.957 0.023 162);
+  --status-success-border: oklch(0.902 0.056 161);
 
   --status-warning: oklch(0.72 0.16 75);
   --status-warning-fg: oklch(0.48 0.12 68);
   --status-warning-bg: oklch(0.965 0.045 85);
   --status-warning-border: oklch(0.89 0.08 80);
 
-  --status-danger: oklch(0.58 0.21 27);
-  --status-danger-fg: oklch(0.47 0.19 27);
+  --status-danger: oklch(0.513 0.168 27);
+  --status-danger-fg: oklch(0.43 0.15 27);
   --status-danger-bg: oklch(0.962 0.028 25);
   --status-danger-border: oklch(0.89 0.06 25);
 
-  --status-info: oklch(0.55 0.13 245);
-  --status-info-fg: oklch(0.40 0.12 245);
-  --status-info-bg: oklch(0.958 0.025 245);
-  --status-info-border: oklch(0.88 0.05 245);
+  --status-info: oklch(0.523 0.117 245);
+  --status-info-fg: oklch(0.40 0.10 245);
+  --status-info-bg: oklch(0.959 0.013 241);
+  --status-info-border: oklch(0.906 0.031 242);
 
   --status-neutral: oklch(0.55 0.02 240);
   --status-neutral-fg: oklch(0.42 0.025 240);
   --status-neutral-bg: oklch(0.955 0.008 230);
   --status-neutral-border: oklch(0.89 0.012 230);
 
-  --status-progress: oklch(0.55 0.16 285);
-  --status-progress-fg: oklch(0.42 0.15 285);
-  --status-progress-bg: oklch(0.958 0.03 285);
-  --status-progress-border: oklch(0.88 0.055 285);
+  --status-progress: oklch(0.548 0.093 210);
+  --status-progress-fg: oklch(0.40 0.08 210);
+  --status-progress-bg: oklch(0.958 0.02 205);
+  --status-progress-border: oklch(0.89 0.04 205);
 
   /* ── Charts ────────────────────────────────────────────────────────────── */
   /* Ordered for categorical use: adjacent pairs are distinguishable by both
      hue and lightness, so they survive greyscale and the common CVD forms. */
-  --chart-1: oklch(0.38 0.12 245);
-  --chart-2: oklch(0.54 0.15 155);
-  --chart-3: oklch(0.68 0.13 220);
+  --chart-1: oklch(0.523 0.117 245);
+  --chart-2: oklch(0.674 0.165 155);
+  --chart-3: oklch(0.785 0.098 241);
   --chart-4: oklch(0.72 0.16 75);
-  --chart-5: oklch(0.55 0.16 285);
+  --chart-5: oklch(0.548 0.093 210);
   --chart-6: oklch(0.62 0.15 30);
 
   /* ── Sidebar ───────────────────────────────────────────────────────────── */
-  --sidebar: oklch(0.18 0.06 245);
-  --sidebar-foreground: oklch(0.95 0.01 220);
-  --sidebar-primary: oklch(0.54 0.15 155);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.25 0.07 245);
-  --sidebar-accent-foreground: oklch(0.95 0.01 220);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.54 0.15 155);
-  --sidebar-gradient: linear-gradient(
-    175deg,
-    oklch(0.20 0.07 245),
-    oklch(0.15 0.065 252)
-  );
+  --sidebar: oklch(0.99 0.004 138);
+  --sidebar-foreground: oklch(0.34 0.05 255);
+  --sidebar-primary: oklch(0.674 0.165 155);
+  --sidebar-primary-foreground: oklch(0.201 0.064 254);
+  --sidebar-accent: oklch(0.246 0.066 254);
+  --sidebar-accent-foreground: oklch(0.99 0 0);
+  --sidebar-border: oklch(0.921 0.011 150);
+  --sidebar-ring: oklch(0.674 0.165 155);
+  --sidebar-gradient: linear-gradient(180deg, oklch(0.995 0.003 138), oklch(0.972 0.008 140));
 
   /* ── Elevation ─────────────────────────────────────────────────────────── */
   /* Two-layer shadows: a tight contact shadow plus a diffuse ambient one.
@@ -216,7 +228,7 @@
   --elevation-4:
     0 4px 8px -4px oklch(0.18 0.03 240 / 0.10),
     0 20px 44px -8px oklch(0.18 0.03 240 / 0.13);
-  --elevation-focus: 0 0 0 3px oklch(0.38 0.12 245 / 0.16);
+  --elevation-focus: 0 0 0 3px oklch(0.674 0.165 155 / 0.28);
 
   /* ── Motion ────────────────────────────────────────────────────────────── */
   /* Durations are deliberately short. Enterprise software is used all day;
@@ -229,6 +241,9 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --duration-reveal: 520ms;
+  /* 1 = Refined (default). Calm 1.6, Lively 0.7, Off ~0 — set via <html data-motion>. */
+  --motion-scale: 1;
 
   /* ── Layout ────────────────────────────────────────────────────────────── */
   --header-height: 3.5rem;
@@ -251,34 +266,34 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 .dark {
-  --background: oklch(0.16 0.018 250);
-  --foreground: oklch(0.94 0.008 230);
-  --card: oklch(0.20 0.022 250);
-  --card-foreground: oklch(0.94 0.008 230);
-  --popover: oklch(0.22 0.024 250);
-  --popover-foreground: oklch(0.94 0.008 230);
-  --primary: oklch(0.66 0.14 245);
-  --primary-foreground: oklch(0.14 0.02 250);
-  --secondary: oklch(0.26 0.028 248);
-  --secondary-foreground: oklch(0.92 0.01 230);
-  --muted: oklch(0.25 0.024 248);
-  --muted-foreground: oklch(0.68 0.02 235);
-  --accent: oklch(0.66 0.16 155);
-  --accent-foreground: oklch(0.14 0.02 250);
-  --destructive: oklch(0.62 0.20 25);
-  --border: oklch(1 0 0 / 11%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.66 0.14 245);
+  --background: oklch(0.163 0.041 245);
+  --foreground: oklch(0.951 0.013 244);
+  --card: oklch(0.248 0.061 251);
+  --card-foreground: oklch(0.951 0.013 244);
+  --popover: oklch(0.289 0.072 251);
+  --popover-foreground: oklch(0.951 0.013 244);
+  --primary: oklch(0.674 0.165 155);
+  --primary-foreground: oklch(0.201 0.064 254);
+  --secondary: oklch(0.289 0.072 251);
+  --secondary-foreground: oklch(0.92 0.02 244);
+  --muted: oklch(0.272 0.066 251);
+  --muted-foreground: oklch(0.725 0.040 248);
+  --accent: oklch(0.31 0.06 165);
+  --accent-foreground: oklch(0.951 0.013 244);
+  --destructive: oklch(0.70 0.17 26);
+  --border: oklch(0.338 0.078 250);
+  --input: oklch(0.37 0.08 250);
+  --ring: oklch(0.780 0.169 159);
 
-  --surface: oklch(0.20 0.022 250);
-  --surface-raised: oklch(0.235 0.025 250);
-  --surface-sunken: oklch(0.135 0.016 250);
-  --surface-overlay: oklch(0.20 0.022 250 / 86%);
+  --surface: oklch(0.248 0.061 251);
+  --surface-raised: oklch(0.289 0.072 251);
+  --surface-sunken: oklch(0.139 0.033 242);
+  --surface-overlay: oklch(0.248 0.061 251 / 86%);
 
-  --status-success: oklch(0.68 0.15 155);
-  --status-success-fg: oklch(0.80 0.13 155);
-  --status-success-bg: oklch(0.32 0.06 155 / 45%);
-  --status-success-border: oklch(0.50 0.10 155 / 55%);
+  --status-success: oklch(0.78 0.169 159);
+  --status-success-fg: oklch(0.85 0.13 160);
+  --status-success-bg: oklch(0.31 0.06 160 / 45%);
+  --status-success-border: oklch(0.5 0.1 158 / 55%);
 
   --status-warning: oklch(0.78 0.15 80);
   --status-warning-fg: oklch(0.86 0.12 85);
@@ -290,41 +305,37 @@
   --status-danger-bg: oklch(0.34 0.08 27 / 45%);
   --status-danger-border: oklch(0.52 0.13 27 / 55%);
 
-  --status-info: oklch(0.70 0.13 245);
-  --status-info-fg: oklch(0.82 0.10 245);
+  --status-info: oklch(0.785 0.098 241);
+  --status-info-fg: oklch(0.86 0.07 241);
   --status-info-bg: oklch(0.32 0.06 245 / 45%);
-  --status-info-border: oklch(0.50 0.10 245 / 55%);
+  --status-info-border: oklch(0.52 0.09 245 / 55%);
 
   --status-neutral: oklch(0.66 0.015 240);
   --status-neutral-fg: oklch(0.78 0.012 235);
   --status-neutral-bg: oklch(0.30 0.02 245 / 55%);
   --status-neutral-border: oklch(0.46 0.02 240 / 55%);
 
-  --status-progress: oklch(0.70 0.15 285);
-  --status-progress-fg: oklch(0.82 0.12 285);
-  --status-progress-bg: oklch(0.33 0.07 285 / 45%);
-  --status-progress-border: oklch(0.52 0.12 285 / 55%);
+  --status-progress: oklch(0.75 0.10 205);
+  --status-progress-fg: oklch(0.85 0.08 205);
+  --status-progress-bg: oklch(0.31 0.05 205 / 45%);
+  --status-progress-border: oklch(0.5 0.08 205 / 55%);
 
-  --chart-1: oklch(0.66 0.14 245);
-  --chart-2: oklch(0.68 0.15 155);
-  --chart-3: oklch(0.75 0.11 220);
-  --chart-4: oklch(0.78 0.15 80);
-  --chart-5: oklch(0.70 0.15 285);
-  --chart-6: oklch(0.72 0.14 30);
+  --chart-1: oklch(0.72 0.11 242);
+  --chart-2: oklch(0.78 0.169 159);
+  --chart-3: oklch(0.82 0.08 235);
+  --chart-4: oklch(0.801 0.139 75);
+  --chart-5: oklch(0.75 0.10 205);
+  --chart-6: oklch(0.74 0.13 28);
 
-  --sidebar: oklch(0.135 0.02 250);
-  --sidebar-foreground: oklch(0.92 0.01 225);
-  --sidebar-primary: oklch(0.66 0.16 155);
-  --sidebar-primary-foreground: oklch(0.12 0.02 250);
-  --sidebar-accent: oklch(0.23 0.03 248);
-  --sidebar-accent-foreground: oklch(0.94 0.008 225);
+  --sidebar: oklch(0.204 0.054 248);
+  --sidebar-foreground: oklch(0.90 0.02 245);
+  --sidebar-primary: oklch(0.674 0.165 155);
+  --sidebar-primary-foreground: oklch(0.201 0.064 254);
+  --sidebar-accent: oklch(0.373 0.092 251);
+  --sidebar-accent-foreground: oklch(0.99 0 0);
   --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.66 0.16 155);
-  --sidebar-gradient: linear-gradient(
-    175deg,
-    oklch(0.155 0.024 248),
-    oklch(0.115 0.02 254)
-  );
+  --sidebar-ring: oklch(0.780 0.169 159);
+  --sidebar-gradient: linear-gradient(180deg, oklch(0.215 0.056 248), oklch(0.185 0.05 250));
 
   /* Shadows carry almost no weight on dark surfaces; depth comes from the
      surface ramp above. These stay only to preserve edge definition. */
@@ -353,7 +364,7 @@
 
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-feature-settings: "ss01";
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -406,7 +417,28 @@
     -webkit-backdrop-filter: blur(12px) saturate(1.4);
   }
 
+  /* The logo's leaf as a corner style: two opposite corners round hard. */
+  .rounded-leaf { border-radius: var(--leaf); }
+  .rounded-leaf-sm { border-radius: var(--leaf-sm); }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; letter-spacing: -0.02em; }
+  .paper-grain {
+    background-image:
+      radial-gradient(circle at 20% 0%, color-mix(in oklch, var(--brand-green) 7%, transparent), transparent 42%),
+      radial-gradient(circle at 100% 0%, color-mix(in oklch, var(--brand-blue) 6%, transparent), transparent 38%);
+  }
+
   .sidebar-gradient { background: var(--sidebar-gradient); }
+
+  /* Slow ambient pulse behind the sidebar logo — decoration only, so the
+     global prefers-reduced-motion rule (which forces every animation's
+     duration to 0.01ms) already neutralises it correctly. */
+  @keyframes sidebar-glow-pulse {
+    0%, 100% { opacity: 0.35; transform: scale(1); }
+    50% { opacity: 0.6; transform: scale(1.15); }
+  }
+  .sidebar-glow {
+    animation: sidebar-glow-pulse 6s var(--ease-in-out) infinite;
+  }
 
   /* Content column used by every page shell. */
   .content-container {
@@ -441,6 +473,15 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border-width: 0;
+  }
+
+  /* A scrolling strip with no visible scrollbar (the smooth tabs show arrows and a fade instead). */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 
   /* Horizontal scroll container that never lets the page itself scroll. */
@@ -504,10 +545,56 @@
 }
 ::-webkit-scrollbar-corner { background: transparent; }
 
+/* Pop-up forms scroll under a pinned button row: make the scrollbar easy to see, and keep
+   a focused field (a long text box) from sitting hidden behind the buttons. */
+[data-slot="dialog-content"] form {
+  scroll-padding-block-end: 6rem;
+  scrollbar-width: auto;
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 60%, transparent) transparent;
+}
+[data-slot="dialog-content"] form::-webkit-scrollbar { width: 10px; }
+[data-slot="dialog-content"] form::-webkit-scrollbar-thumb { background: color-mix(in oklch, var(--muted-foreground) 55%, transparent); background-clip: content-box; }
+
 * {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in oklch, var(--muted-foreground) 32%, transparent)
     transparent;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   MOTION — loader, skeleton, user "Off" level
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* The logo's two leaves drift apart and together. Duration follows the user's
+   motion level via --motion-scale (src/lib/motion.ts). */
+@keyframes bf-leaf-a {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(7%, -9%) rotate(-7deg); }
+}
+@keyframes bf-leaf-b {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-7%, 9%) rotate(7deg); }
+}
+.bf-leaf { will-change: transform; }
+.bf-leaf-a { animation: bf-leaf-a calc(1.7s * var(--motion-scale, 1)) var(--ease-in-out) infinite; }
+.bf-leaf-b { animation: bf-leaf-b calc(1.7s * var(--motion-scale, 1)) var(--ease-in-out) infinite; }
+
+/* Inline shimmer for a number that is still loading. */
+.bf-skeleton-inline {
+  background: linear-gradient(100deg, var(--muted) 30%, color-mix(in oklch, var(--muted) 45%, var(--card)) 50%, var(--muted) 70%);
+  background-size: 220% 100%;
+  animation: bf-shimmer calc(1.4s * var(--motion-scale, 1)) linear infinite;
+}
+
+/* "Off" chosen in the app (separate from the OS setting handled above). */
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -570,4 +657,14 @@
   }
   body { background: #fff; color: #000; }
   .elevation-1, .elevation-2, .elevation-3, .elevation-4 { box-shadow: none; }
+}
+
+/* Printing: a screen that renders a `.print-only` copy (invoices) prints just that. */
+.print-only { display: none; }
+@media print {
+  @page { size: A4; margin: 10mm; }
+  body:has(> .print-only) > :not(.print-only) { display: none !important; }
+  body:has(> .print-only) { background: #fff !important; }
+  .print-only { display: block !important; }
+  .print-only article { min-width: 0; max-width: none; padding: 0; }
 }

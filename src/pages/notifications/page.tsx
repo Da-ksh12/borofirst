@@ -16,7 +16,9 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
-import { Bell, CheckCheck, AlertTriangle, Info, CircleAlert } from "lucide-react";
+import { Bell, CheckCheck, AlertTriangle, Info, CircleAlert, Send } from "lucide-react";
+import { usePermissions } from "@/hooks/use-iam.ts";
+import SendNotificationDialog from "./_components/SendNotificationDialog.tsx";
 import { PageHeader, EmptyQueue } from "@/components/OperationalPage.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -181,6 +183,10 @@ function ListSkeleton() {
 
 export default function NotificationsPage() {
   const [showUnreadOnly, setShowUnreadOnly] = useState(false);
+  const [sending, setSending] = useState(false);
+  const perms = usePermissions();
+  const canSee = perms.allow("notifications.view", true);
+  const canSend = perms.wired && perms.allow("notifications.create", false);
   const { data, isLoading, error, refetch } = useNotifications(50);
   const markAll = useMarkAllNotificationsRead();
 
@@ -200,6 +206,15 @@ export default function NotificationsPage() {
     });
   };
 
+  if (!canSee) {
+    return (
+      <div className="mx-auto max-w-[800px] space-y-6 p-4 sm:p-6 lg:p-8">
+        <PageHeader title="Notifications" subtitle="All system notifications, alerts, and updates." icon={Bell} iconColor="oklch(0.38 0.12 245)" />
+        <p className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">Your role does not include the “See own alerts” tick, so alerts are switched off for you. Ask your administrator if you need them.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-[800px] space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
@@ -207,7 +222,11 @@ export default function NotificationsPage() {
         subtitle="All system notifications, alerts, and updates."
         icon={Bell}
         iconColor="oklch(0.38 0.12 245)"
+        actions={canSend ? (
+          <Button size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => setSending(true)}><Send className="size-3.5" aria-hidden="true" /> Send a message</Button>
+        ) : undefined}
       />
+      <SendNotificationDialog open={sending} onClose={() => setSending(false)} />
 
       <motion.div
         initial={{ opacity: 0, y: 14 }}

@@ -22,6 +22,7 @@ import { useLeads, type Lead } from "@/data/leads.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
 import { exportRows, type ExportColumn } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
+import LeadDetailDrawer from "@/pages/leads/_components/LeadDetailDrawer.tsx";
 
 const SCOPES = [
   { id: "All", label: "All" },
@@ -49,6 +50,10 @@ export default function ManagerPipelinePage() {
   useRealtime("leads");
   const [scope, setScope] = useState("All");
   const list = useLeads({ status: scope === "All" ? undefined : scope, limit: 200 });
+  // Clicking a row opens the lead's profile. Keep the live row from the list so a
+  // status change made inside the profile shows straight away.
+  const [picked, setPicked] = useState<Lead | null>(null);
+  const openLead = picked ? ((list.data ?? []).find((l) => l.id === picked.id) ?? picked) : null;
 
   const stats = useMemo(() => {
     const rows = list.data ?? [];
@@ -67,7 +72,8 @@ export default function ManagerPipelinePage() {
       id: "lead_number",
       header: "Lead",
       sortable: true,
-      value: (r) => r.lead_number,
+      // Searched and sorted by name + number, so "search by name" really finds the person.
+      value: (r) => `${r.first_name} ${r.last_name ?? ""} ${r.lead_number}`.replace(/\s+/g, " ").trim(),
       cell: (r) => (
         <div>
           <p className="font-medium">{r.first_name} {r.last_name ?? ""}</p>
@@ -147,6 +153,7 @@ export default function ManagerPipelinePage() {
         data={list.data}
         columns={columns}
         getRowId={(r) => r.id}
+        onRowClick={(r) => setPicked(r)}
         isLoading={list.isLoading}
         error={list.error as Error | null}
         onRetry={() => void list.refetch()}
@@ -155,6 +162,8 @@ export default function ManagerPipelinePage() {
         exportFileName="team-pipeline"
         emptyState={<PresetEmptyState preset="leads" filtered={scope !== "All"} />}
       />
+
+      <LeadDetailDrawer lead={openLead} onClose={() => setPicked(null)} />
     </div>
   );
 }

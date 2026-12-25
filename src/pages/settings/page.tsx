@@ -1,331 +1,199 @@
+/**
+ * Settings — the things I can switch: my password and devices, which alerts reach me, and how the portal looks.
+ * (Who I am — photo, name, work details — is on My Profile.)
+ */
 import { useState } from "react";
-import { useIam } from "@/hooks/use-iam.ts";
-import { useUpdateProfile } from "@/data/users.ts";
-import { toChromeUser } from "@/lib/current-user.ts";
-import { Authenticated, AuthLoading } from "@/providers/auth-gates.tsx";
-import { Skeleton } from "@/components/ui/skeleton.tsx";
-import { PageHeader } from "@/components/OperationalPage.tsx";
-import { motion } from "motion/react";
-import { Settings, User, Bell, Shield, Building2, Save, Camera } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useTheme } from "next-themes";
+import { Bell, Eye, EyeOff, Laptop, Loader2, LogOut, Monitor, Moon, Palette, Shield, Sun, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/OperationalPage.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import { Skeleton } from "@/components/ui/skeleton.tsx";
+import { Switch } from "@/components/ui/switch.tsx";
+import { MotionPicker } from "@/components/AppearanceControls.tsx";
+import { useNotificationPreferences, useSetNotificationPreference, type NotificationChannel } from "@/data/notification-preferences.ts";
+import { changePassword } from "@/services/auth-service.ts";
+import { requireSupabase } from "@/supabase/client.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { cn } from "@/lib/utils.ts";
+import { Authenticated, AuthLoading } from "@/providers/auth-gates.tsx";
 
-// ── Profile form inner (needs auth) ──────────────────────────────────────────
+const TABS = [
+  { id: "security", label: "Password & devices", icon: Shield, hint: "Change your password, sign out other devices" },
+  { id: "notifications", label: "Alerts", icon: Bell, hint: "Which alerts reach you, and where" },
+  { id: "appearance", label: "Appearance", icon: Palette, hint: "Light or dark, and how much movement" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
 
-function ProfileForm() {
-  // Identity already arrived with the session via get_my_auth_context().
-  const { context, isLoading, refresh } = useIam();
-  const user = toChromeUser(context);
-  const updateProfile = useUpdateProfile();
+function Panel({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-border bg-card">
+      <header className="border-b border-border px-5 py-4">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
+      </header>
+      <div className="space-y-4 p-5">{children}</div>
+    </section>
+  );
+}
 
-  const [name, setName] = useState<string>("");
-  const [email, setEmail] = useState<string>("");
-  const [phone, setPhone] = useState<string>("");
+// ── Password & devices ────────────────────────────────────────────────────────
+function Security() {
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [show, setShow] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [initialised, setInitialised] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
-  // Seed form once user loads
-  if (user && !initialised) {
-    setName(user.name ?? "");
-    setEmail(user.email ?? "");
-    setPhone(context?.user.phone ?? "");
-    setInitialised(true);
-  }
-
-  if (isLoading || !user) {
-    return (
-      <div className="space-y-3">
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="h-10 w-full rounded-xl" />
-        <Skeleton className="h-10 w-full rounded-xl" />
-      </div>
-    );
-  }
-
-  const handleSave = async () => {
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (next.length < 8) { toast.error("Password too short", { description: "Use at least 8 characters." }); return; }
+    if (next !== again) { toast.error("The two passwords don't match"); return; }
     setSaving(true);
     try {
-      // `email` is intentionally not sent. It is the Supabase Auth identity;
-      // changing it requires a verified `auth.updateUser` flow, not a row
-      // update, or the account and the profile drift apart.
-      await updateProfile.mutateAsync({ full_name: name, phone });
-      await refresh();
-      toast.success("Profile updated successfully");
+      await changePassword(next);
+      toast.success("Password updated", { description: "Other devices have been signed out." });
+      setNext(""); setAgain("");
     } catch (err) {
-      toast.error("Failed to save profile", {
-        description: toAppError(err).message,
-      });
+      toast.error("Could not update the password", { description: toAppError(err).message });
     } finally {
       setSaving(false);
     }
   };
 
+  const others = async () => {
+    setLeaving(true);
+    try {
+      const { error } = await requireSupabase().auth.signOut({ scope: "others" });
+      if (error) throw error;
+      toast.success("Signed out of every other device");
+    } catch (err) {
+      toast.error("Could not sign out other devices", { description: toAppError(err).message });
+    } finally {
+      setLeaving(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
-      {/* Avatar section */}
-      <div className="flex items-center gap-4 pb-4 border-b" style={{ borderColor: "oklch(0.93 0.01 230)" }}>
-        <div className="relative">
-          <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center text-white text-2xl font-bold"
-            style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))" }}
-          >
-            {/* Avatars live in the `profile-images` bucket and need a signed
-                URL; `users.avatar_path` is a storage path, not a public URL.
-                Until that is wired, the initial stands in. */}
-            {(user.name ?? "U").charAt(0).toUpperCase()}
+      <Panel title="Change password" subtitle="Choose a password you do not use anywhere else.">
+        <form onSubmit={submit} className="grid gap-3 sm:max-w-md">
+          <div className="relative">
+            <Input type={show ? "text" : "password"} value={next} onChange={(e) => setNext(e.target.value)} placeholder="New password" autoComplete="new-password" className="h-10 pr-10" />
+            <button type="button" aria-label={show ? "Hide password" : "Show password"} onClick={() => setShow((s) => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+              {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
           </div>
-          <div
-            className="absolute -bottom-1 -right-1 w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer"
-            style={{ background: "oklch(0.38 0.12 245)", border: "2px solid white" }}
-          >
-            <Camera className="w-3 h-3 text-white" />
-          </div>
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-foreground">{user.name ?? "No name set"}</p>
-          <p className="text-xs text-muted-foreground capitalize">{user.role.replace(/_/g, " ")}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">{user.email ?? "No email"}</p>
-        </div>
-      </div>
+          <Input type={show ? "text" : "password"} value={again} onChange={(e) => setAgain(e.target.value)} placeholder="Type it again" autoComplete="new-password" className="h-10" />
+          <div><Button type="submit" disabled={saving || !next} className="gap-1.5">{saving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />} Update password</Button></div>
+        </form>
+      </Panel>
 
-      {/* Fields */}
-      <div className="space-y-4">
-        <div>
-          <label className="text-xs font-semibold text-foreground/70 uppercase tracking-wide block mb-1.5">
-            Full Name
-          </label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Your full name"
-            className="w-full h-10 px-3.5 text-sm rounded-xl border bg-background focus:outline-none focus:ring-2 transition-all"
-            style={{ borderColor: "oklch(0.89 0.015 230)", focusRingColor: "oklch(0.38 0.12 245 / 30%)" } as React.CSSProperties}
-          />
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-foreground/70 uppercase tracking-wide block mb-1.5">
-            Email Address
-          </label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="w-full h-10 px-3.5 text-sm rounded-xl border bg-background focus:outline-none focus:ring-2 transition-all"
-            style={{ borderColor: "oklch(0.89 0.015 230)" } as React.CSSProperties}
-          />
-        </div>
-        <div>
-          <label className="text-xs font-semibold text-foreground/70 uppercase tracking-wide block mb-1.5">
-            Phone Number
-          </label>
-          <input
-            type="tel"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+91 98765 43210"
-            className="w-full h-10 px-3.5 text-sm rounded-xl border bg-background focus:outline-none focus:ring-2 transition-all"
-            style={{ borderColor: "oklch(0.89 0.015 230)" } as React.CSSProperties}
-          />
-        </div>
-      </div>
+      <Panel title="Signed-in devices" subtitle="Lost a phone, or signed in on a shared computer? End every other session.">
+        <Button variant="outline" onClick={() => void others()} disabled={leaving} className="gap-1.5">
+          {leaving ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <LogOut className="size-4" aria-hidden="true" />} Sign out of all other devices
+        </Button>
+        <p className="text-xs text-muted-foreground">This browser stays signed in.</p>
+      </Panel>
 
-      {/* Save button */}
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="flex items-center gap-2 text-sm font-semibold px-5 py-2.5 rounded-xl text-white transition-all hover:-translate-y-0.5 disabled:opacity-60 disabled:cursor-not-allowed"
-        style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))" }}
-      >
-        <Save className="w-4 h-4" />
-        {saving ? "Saving…" : "Save Changes"}
-      </button>
+      <Panel title="Need your login ID changed?" subtitle="Your login ID is your e-mail address.">
+        <p className="text-sm text-muted-foreground">Your administrator changes login IDs and can reset a forgotten password. Your name, photo and mobile number are on <Link to="/profile" className="font-semibold text-primary hover:underline">My Profile</Link>.</p>
+      </Panel>
     </div>
   );
 }
 
-// ── Settings panel card ───────────────────────────────────────────────────────
-
-type PanelProps = {
-  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
-  title: string;
-  subtitle: string;
-  iconColor: string;
-  children: React.ReactNode;
-  delay?: number;
-};
-
-function SettingsPanel({ icon: Icon, title, subtitle, iconColor, children, delay = 0 }: PanelProps) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay }}
-      className="rounded-2xl overflow-hidden"
-      style={{ background: "oklch(1 0 0)", border: "1px solid oklch(0.89 0.015 230)" }}
-    >
-      <div
-        className="flex items-center gap-3 px-5 py-4 border-b"
-        style={{ borderColor: "oklch(0.93 0.01 230)" }}
-      >
-        <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: `${iconColor}18` }}>
-          <Icon className="w-4 h-4" style={{ color: iconColor }} />
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-foreground">{title}</p>
-          <p className="text-xs text-muted-foreground">{subtitle}</p>
-        </div>
-      </div>
-      <div className="p-5">{children}</div>
-    </motion.div>
-  );
-}
-
-// ── Security section ──────────────────────────────────────────────────────────
-
-function SecuritySection() {
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between p-3.5 rounded-xl" style={{ background: "oklch(0.985 0.003 230)", border: "1px solid oklch(0.93 0.01 230)" }}>
-        <div>
-          <p className="text-sm font-medium text-foreground">Password</p>
-          <p className="text-xs text-muted-foreground">Managed by Borofirst Auth — secure SSO</p>
-        </div>
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ background: "oklch(0.54 0.15 155 / 12%)", color: "oklch(0.40 0.14 155)" }}>
-          SSO Active
-        </span>
-      </div>
-      <div className="flex items-center justify-between p-3.5 rounded-xl" style={{ background: "oklch(0.985 0.003 230)", border: "1px solid oklch(0.93 0.01 230)" }}>
-        <div>
-          <p className="text-sm font-medium text-foreground">Active Sessions</p>
-          <p className="text-xs text-muted-foreground">Current browser session</p>
-        </div>
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ background: "oklch(0.38 0.12 245 / 10%)", color: "oklch(0.38 0.12 245)" }}>
-          1 Active
-        </span>
-      </div>
-      <div className="flex items-center justify-between p-3.5 rounded-xl" style={{ background: "oklch(0.985 0.003 230)", border: "1px solid oklch(0.93 0.01 230)" }}>
-        <div>
-          <p className="text-sm font-medium text-foreground">Two-Factor Authentication</p>
-          <p className="text-xs text-muted-foreground">Protect your account with 2FA</p>
-        </div>
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ background: "oklch(0.93 0.01 230)", color: "oklch(0.55 0.04 230)" }}>
-          Via SSO
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// ── Notification preferences ──────────────────────────────────────────────────
-
-const NOTIF_PREFS = [
-  { label: "Lead updates", desc: "When a lead status changes" },
-  { label: "Document reviewed", desc: "When documents are approved or rejected" },
-  { label: "Payout processed", desc: "When a payout is sent to your account" },
-  { label: "System alerts", desc: "Platform maintenance and security notices" },
+// ── Alerts ────────────────────────────────────────────────────────────────────
+// Only channels the notification dispatcher actually consults preferences for. In-app alerts are always
+// delivered, so they have no switch here: a switch that does nothing would be a lie.
+const CHANNELS: { channel: NotificationChannel; label: string; desc: string }[] = [
+  { channel: "email", label: "E-mail", desc: "Lead, application and payout updates by e-mail" },
+  { channel: "sms", label: "SMS", desc: "Time-sensitive alerts by text message" },
+  { channel: "whatsapp", label: "WhatsApp", desc: "Updates on WhatsApp, where enabled" },
 ];
 
-function NotificationPrefs() {
-  const [enabled, setEnabled] = useState<Record<string, boolean>>({
-    "Lead updates": true,
-    "Document reviewed": true,
-    "Payout processed": true,
-    "System alerts": false,
-  });
-
+function Alerts() {
+  const { data: enabled, isLoading } = useNotificationPreferences();
+  const setPref = useSetNotificationPreference();
   return (
-    <div className="space-y-3">
-      {NOTIF_PREFS.map((pref) => (
-        <div key={pref.label} className="flex items-center justify-between p-3.5 rounded-xl" style={{ background: "oklch(0.985 0.003 230)", border: "1px solid oklch(0.93 0.01 230)" }}>
-          <div>
-            <p className="text-sm font-medium text-foreground">{pref.label}</p>
-            <p className="text-xs text-muted-foreground">{pref.desc}</p>
+    <Panel title="Where alerts reach you" subtitle="Alerts inside the portal (the bell) always arrive. Choose the extra channels.">
+      {isLoading ? CHANNELS.map((c) => <Skeleton key={c.channel} className="h-14 rounded-xl" />) : CHANNELS.map((c) => {
+        const on = enabled?.[c.channel] ?? true;
+        return (
+          <div key={c.channel} className="flex items-center justify-between gap-4 rounded-xl border border-border p-3.5">
+            <div>
+              <p className="text-sm font-medium">{c.label}</p>
+              <p className="text-xs text-muted-foreground">{c.desc}</p>
+            </div>
+            <Switch checked={on} disabled={setPref.isPending} aria-label={`${c.label} alerts`}
+              onCheckedChange={(v) => setPref.mutate({ channel: c.channel, enabled: v }, { onError: (e) => toast.error("Could not update", { description: toAppError(e).message }) })} />
           </div>
-          <button
-            onClick={() => setEnabled((prev) => ({ ...prev, [pref.label]: !prev[pref.label] }))}
-            className="relative w-9 h-5 rounded-full transition-all flex-shrink-0"
-            style={{ background: enabled[pref.label] ? "oklch(0.54 0.15 155)" : "oklch(0.83 0.02 230)" }}
-          >
-            <span
-              className="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all"
-              style={{ left: enabled[pref.label] ? "calc(100% - 18px)" : "2px" }}
-            />
-          </button>
+        );
+      })}
+    </Panel>
+  );
+}
+
+// ── Appearance ────────────────────────────────────────────────────────────────
+function Appearance() {
+  const { theme, setTheme } = useTheme();
+  const current = theme ?? "system";
+  const options = [
+    { id: "light", label: "Light", icon: Sun },
+    { id: "dark", label: "Dark", icon: Moon },
+    { id: "system", label: "Same as my device", icon: Laptop },
+  ];
+  return (
+    <div className="space-y-5">
+      <Panel title="Theme" subtitle="Remembered on this device.">
+        <div className="grid gap-3 sm:grid-cols-3">
+          {options.map((o) => (
+            <button key={o.id} type="button" onClick={() => setTheme(o.id)} aria-pressed={current === o.id}
+              className={cn("flex cursor-pointer flex-col items-center gap-2 rounded-xl border p-4 text-sm font-medium transition-colors",
+                current === o.id ? "border-primary bg-primary/10" : "border-border hover:bg-muted/60")}>
+              <o.icon className="size-5" aria-hidden="true" />{o.label}
+            </button>
+          ))}
         </div>
-      ))}
+      </Panel>
+      <Panel title="Movement" subtitle="Calm screens are easier on the eyes; Off removes animation completely.">
+        <div className="flex items-center gap-3"><Monitor className="size-4 text-muted-foreground" aria-hidden="true" /><MotionPicker /></div>
+      </Panel>
     </div>
   );
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
-
 export default function SettingsPage() {
+  const [sp, setSp] = useSearchParams();
+  const tab = (TABS.find((t) => t.id === sp.get("tab"))?.id ?? "security") as TabId;
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[900px] mx-auto">
-      <PageHeader
-        title="Settings"
-        subtitle="Manage your profile, security, and notification preferences."
-        icon={Settings}
-        iconColor="oklch(0.38 0.12 245)"
-      />
-
-      <AuthLoading>
-        <div className="space-y-4">
-          <Skeleton className="h-48 rounded-2xl" />
-          <Skeleton className="h-32 rounded-2xl" />
-        </div>
-      </AuthLoading>
-
+    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6 lg:p-8">
+      <PageHeader title="Settings" subtitle="Your password, alerts and appearance. Your name and work details are on My Profile." icon={UserRound} iconColor="oklch(0.38 0.12 245)" />
+      <AuthLoading><Skeleton className="h-64 rounded-2xl" /></AuthLoading>
       <Authenticated>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div className="space-y-5">
-            <SettingsPanel icon={User} title="Profile Information" subtitle="Update your name and contact details" iconColor="oklch(0.38 0.12 245)" delay={0.08}>
-              <ProfileForm />
-            </SettingsPanel>
-          </div>
-          <div className="space-y-5">
-            <SettingsPanel icon={Shield} title="Security" subtitle="Session and authentication settings" iconColor="oklch(0.54 0.15 155)" delay={0.12}>
-              <SecuritySection />
-            </SettingsPanel>
-            <SettingsPanel icon={Bell} title="Notifications" subtitle="Choose what alerts you receive" iconColor="oklch(0.55 0.18 30)" delay={0.16}>
-              <NotificationPrefs />
-            </SettingsPanel>
-            <SettingsPanel icon={Building2} title="Organization" subtitle="Your role and department" iconColor="oklch(0.48 0.16 290)" delay={0.20}>
-              <OrgSection />
-            </SettingsPanel>
+        <div className="grid gap-5 md:grid-cols-[14rem_1fr]">
+          <nav role="tablist" aria-orientation="vertical" className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setSp({ tab: t.id }, { replace: true })}
+                className={cn("flex shrink-0 cursor-pointer items-start gap-3 rounded-xl px-3.5 py-3 text-left transition-colors",
+                  tab === t.id ? "bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground")}>
+                <t.icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span><span className="block text-sm font-semibold">{t.label}</span><span className="hidden text-xs font-normal text-muted-foreground md:block">{t.hint}</span></span>
+              </button>
+            ))}
+            <Link to="/profile" className="flex shrink-0 items-start gap-3 rounded-xl px-3.5 py-3 text-muted-foreground hover:bg-muted/60 hover:text-foreground md:mt-3 md:border-t md:border-border">
+              <UserRound className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span className="text-sm font-semibold">My Profile</span>
+            </Link>
+          </nav>
+          <div role="tabpanel" className="min-w-0">
+            {tab === "security" && <Security />}
+            {tab === "notifications" && <Alerts />}
+            {tab === "appearance" && <Appearance />}
           </div>
         </div>
       </Authenticated>
-    </div>
-  );
-}
-
-function OrgSection() {
-  const { context } = useIam();
-  const user = toChromeUser(context);
-  if (!user) return <Skeleton className="h-16 w-full rounded-xl" />;
-  return (
-    <div className="space-y-3">
-      <div className="flex justify-between items-center py-2 border-b" style={{ borderColor: "oklch(0.93 0.01 230)" }}>
-        <span className="text-xs text-muted-foreground">Role</span>
-        <span className="text-sm font-semibold text-foreground capitalize">{user.role.replace(/_/g, " ")}</span>
-      </div>
-      <div className="flex justify-between items-center py-2 border-b" style={{ borderColor: "oklch(0.93 0.01 230)" }}>
-        <span className="text-xs text-muted-foreground">Department</span>
-        <span className="text-sm font-semibold text-foreground">{user.department ?? "—"}</span>
-      </div>
-      <div className="flex justify-between items-center py-2">
-        <span className="text-xs text-muted-foreground">Account Status</span>
-        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg capitalize"
-          style={{
-            background: context?.user.status === "active" ? "oklch(0.54 0.15 155 / 12%)" : "oklch(0.93 0.01 230)",
-            color: context?.user.status === "active" ? "oklch(0.40 0.14 155)" : "oklch(0.55 0.04 230)",
-          }}>
-          {context?.user.status ?? "active"}
-        </span>
-      </div>
     </div>
   );
 }

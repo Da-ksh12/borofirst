@@ -15,12 +15,19 @@
 create schema if not exists auth;
 create schema if not exists storage;
 
--- Minimal stand-in for Supabase's auth.users.
+-- Minimal stand-in for Supabase's auth.users. `raw_user_meta_data` and
+-- `invited_at` were added alongside 0070 (self-signup provisioning) — that
+-- migration's trigger reads both, and without them here every local test
+-- that inserts a fixture row into auth.users fails outright with "record
+-- \"new\" has no field \"raw_user_meta_data\"", not just a skipped trigger.
 create table if not exists auth.users (
-  id            uuid primary key default gen_random_uuid(),
-  email         text unique,
-  phone         text,
-  created_at    timestamptz not null default now()
+  id                 uuid primary key default gen_random_uuid(),
+  email              text unique,
+  phone              text,
+  email_confirmed_at timestamptz,
+  invited_at         timestamptz,
+  raw_user_meta_data jsonb not null default '{}'::jsonb,
+  created_at         timestamptz not null default now()
 );
 
 -- Supabase resolves these from the request JWT. Locally they read a GUC so a

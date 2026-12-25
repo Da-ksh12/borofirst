@@ -11,7 +11,7 @@
  * docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useMemo, useState } from "react";
-import { ListChecks, Download } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -23,6 +23,7 @@ import { useLeads, type Lead } from "@/data/leads.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
 import { usePermissions } from "@/hooks/use-iam.ts";
 import AssignLeadModal from "@/pages/leads/_components/AssignLeadModal.tsx";
+import LeadDetailDrawer from "@/pages/leads/_components/LeadDetailDrawer.tsx";
 
 const TERMINAL = ["closed", "lost", "rejected", "disbursed"];
 
@@ -44,6 +45,9 @@ export default function AdminAssignmentsPage() {
   const perms = usePermissions();
   const canAssign = perms.can("leads", "assign");
   const list = useLeads({ limit: 300 });
+  // Clicking a row opens the lead's profile (kept even after it gets assigned and leaves this queue).
+  const [picked, setPicked] = useState<Lead | null>(null);
+  const openLead = picked ? ((list.data ?? []).find((l) => l.id === picked.id) ?? picked) : null;
 
   const unassigned = useMemo(
     () => (list.data ?? []).filter((l) => !l.assigned_to_id && l.status && !TERMINAL.includes(l.status)),
@@ -65,7 +69,8 @@ export default function AdminAssignmentsPage() {
       id: "lead_number",
       header: "Lead",
       sortable: true,
-      value: (r) => r.lead_number,
+      // Searched and sorted by name + number, so "search by name" really finds the person.
+      value: (r) => `${r.first_name} ${r.last_name ?? ""} ${r.lead_number}`.replace(/\s+/g, " ").trim(),
       cell: (r) => (
         <div>
           <p className="font-medium">{r.first_name} {r.last_name ?? ""}</p>
@@ -117,14 +122,6 @@ export default function AdminAssignmentsPage() {
         subtitle="Admin view — leads awaiting assignment to an employee."
         icon={ListChecks}
         iconColor="oklch(0.45 0.14 260)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {list.isLoading ? (
@@ -141,6 +138,7 @@ export default function AdminAssignmentsPage() {
         data={unassigned}
         columns={columns}
         getRowId={(r) => r.id}
+        onRowClick={(r) => setPicked(r)}
         isLoading={list.isLoading}
         error={list.error as Error | null}
         onRetry={() => void list.refetch()}
@@ -150,6 +148,8 @@ export default function AdminAssignmentsPage() {
         rowActions={(row) => <AssignAction lead={row} canAssign={canAssign} />}
         emptyState={<PresetEmptyState preset="queue" />}
       />
+
+      <LeadDetailDrawer lead={openLead} onClose={() => setPicked(null)} />
     </div>
   );
 }

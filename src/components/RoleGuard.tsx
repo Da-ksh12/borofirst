@@ -18,12 +18,12 @@
  * and an absent context grants nothing rather than silently becoming a
  * customer.
  */
-import { useNavigate, useLocation } from "react-router-dom";
-import { ShieldX, ArrowLeft } from "lucide-react";
+import { Link, Navigate, useLocation } from "react-router-dom";
+import { LayoutDashboard } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useIam } from "@/hooks/use-iam.ts";
-import { requirementForPath } from "@/permissions/navigation.ts";
+import { isOutsider, outsiderMayOpen, requirementForPath } from "@/permissions/navigation.ts";
 import { checkAccess } from "@/permissions/engine.ts";
 
 type Props = {
@@ -32,8 +32,7 @@ type Props = {
 };
 
 export default function RoleGuard({ allowedRoles, children }: Props) {
-  const { context, isLoading } = useIam();
-  const navigate = useNavigate();
+  const { context, isLoading, error, refresh } = useIam();
   const location = useLocation();
 
   if (isLoading) {
@@ -46,6 +45,17 @@ export default function RoleGuard({ allowedRoles, children }: Props) {
     );
   }
 
+  // Permissions could not be read (network): say so and offer to try again, instead of sending them elsewhere.
+  if (!context && error) {
+    return (
+      <div role="alert" className="flex min-h-[60vh] flex-col items-center justify-center p-8 text-center">
+        <h2 className="mb-2 text-xl font-bold">Could not load your access</h2>
+        <p className="mb-6 max-w-sm text-sm text-muted-foreground">Check your internet connection and try again.</p>
+        <Button onClick={() => void refresh()}>Try again</Button>
+      </div>
+    );
+  }
+
   // BUG-05: the PERMISSION registry is authoritative where it covers the path,
   // so the guard and the menu read the same declaration and cannot disagree.
   // The role list is the fallback for routes not yet in the registry — and it
@@ -53,33 +63,24 @@ export default function RoleGuard({ allowedRoles, children }: Props) {
   const held = context?.roles.map((r) => r.code) ?? [];
   const requirement = requirementForPath(location.pathname);
 
-  const allowed = requirement
+  const permitted = requirement
     ? checkAccess(context, requirement).allowed
     : held.some((code) => allowedRoles.includes(code));
+  const allowed = permitted && !(context && isOutsider(context) && !outsiderMayOpen(location.pathname));
 
   if (!allowed) {
+    // Nobody should land on a wall: a page this role cannot open (a remembered address, a link, the previous
+    // person's screen after signing in) simply goes to their own dashboard.
+    if (location.pathname !== "/dashboard") return <Navigate to="/dashboard" replace />;
+    // ...unless the role cannot open even the dashboard: then say what to do, without an error wall.
     return (
-      <div
-        role="alert"
-        className="flex min-h-[60vh] flex-col items-center justify-center p-8 text-center"
-      >
-        <div className="mb-5 flex size-16 items-center justify-center rounded-2xl border border-danger-border bg-danger-bg">
-          <ShieldX className="size-8 text-danger" aria-hidden="true" />
-        </div>
-
-        <h2 className="mb-2 text-xl font-bold">Access restricted</h2>
+      <div role="status" className="flex min-h-[60vh] flex-col items-center justify-center p-8 text-center">
+        <LayoutDashboard className="mb-4 size-10 text-muted-foreground" aria-hidden="true" />
+        <h2 className="mb-2 text-xl font-bold">Your dashboard is not set up yet</h2>
         <p className="mb-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
-          You do not have permission to view this page. It is restricted to the{" "}
-          <span className="font-semibold text-foreground">
-            {allowedRoles.join(", ")}
-          </span>{" "}
-          {allowedRoles.length === 1 ? "role" : "roles"}.
+          Your role has no screens switched on. Ask your administrator to tick them for your role.
         </p>
-
-        <Button onClick={() => navigate("/dashboard")}>
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to dashboard
-        </Button>
+        <Button asChild><Link to="/profile">Open my profile</Link></Button>
       </div>
     );
   }

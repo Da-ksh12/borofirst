@@ -6,8 +6,9 @@
  * from this screen — approve a pending partner into `active`, or
  * suspend/reactivate one. See docs/RUNTIME_APPLICATION_AUDIT.md RC-2.
  */
+import { useNavigate } from "react-router-dom";
 import { useState } from "react";
-import { Handshake, Check, Ban } from "lucide-react";
+import { Handshake, Check, Ban, UserPlus, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
@@ -18,10 +19,13 @@ import { StatCard } from "@/components/StatCard.tsx";
 import { ScopeTabs } from "@/components/ScopeTabs.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { usePartners, usePartnerStats, useUpdatePartnerStatus, type Partner } from "@/data/partners.ts";
+import { useResendInvite } from "@/data/users.ts";
 import { usePermissions } from "@/hooks/use-iam.ts";
 import { toAppError } from "@/lib/errors.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
+import PartnerProfileDialog from "./_components/PartnerProfileDialog.tsx";
 
+import DeleteRecordButton from "@/components/DeleteRecordButton.tsx";
 const SCOPES = [
   { id: "All", label: "All" },
   { id: "registered", label: "Registered" },
@@ -33,9 +37,13 @@ const SCOPES = [
 
 function RowActions({ row }: { row: Partner }) {
   const update = useUpdatePartnerStatus();
+  const resendInvite = useResendInvite();
   const perms = usePermissions();
 
-  if (!perms.can("partners", "edit") && !perms.can("partners", "approve")) return null;
+  const canDelete = perms.allow("partners.delete", false) && perms.wired;
+  if (!perms.can("partners", "edit") && !perms.can("partners", "approve") && !perms.can("partners", "create") && !canDelete) {
+    return null;
+  }
 
   const set = (status: string) =>
     update.mutate(
@@ -46,12 +54,40 @@ function RowActions({ row }: { row: Partner }) {
       },
     );
 
+  const handleResend = () => {
+    if (!row.user_id) return;
+    resendInvite.mutate(row.user_id, {
+      onSuccess: (result) => toast.success(`Invite re-sent to ${result.email}`),
+      onError: (e) => toast.error("Could not resend invite", { description: toAppError(e).message }),
+    });
+  };
+
   const canActivate =
     row.status !== "active" && row.status !== "blacklisted" && row.status !== "expired";
   const canSuspend = row.status === "active";
+  // Not yet activated, i.e. the invite either was never used or was burned
+  // (a token used twice fails "invalid or expired" — confirmed live — most
+  // often an email security scanner pre-fetching the single-use link before
+  // the recipient's real click). The backend still verifies the underlying
+  // account is genuinely pending before resending, so showing this a little
+  // liberally (e.g. for a suspended partner) just surfaces a clear "already
+  // activated" error rather than silently doing the wrong thing.
+  const canResendInvite = canActivate && row.status !== "suspended" && perms.can("partners", "create");
 
   return (
-    <div className="flex gap-1">
+    <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+      {canResendInvite && (
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="Resend invite"
+          title="Resend activation invite"
+          disabled={resendInvite.isPending}
+          onClick={handleResend}
+        >
+          <Mail className="size-4 text-muted-foreground" />
+        </Button>
+      )}
       {canActivate && (
         <Button size="icon" variant="ghost" aria-label="Activate" onClick={() => set("active")}>
           <Check className="size-4 text-success" />
@@ -62,6 +98,7 @@ function RowActions({ row }: { row: Partner }) {
           <Ban className="size-4 text-danger" />
         </Button>
       )}
+      {canDelete && <DeleteRecordButton table="partners" id={row.id} what="this partner" className="h-8 px-2 text-xs" />}
     </div>
   );
 }
@@ -69,8 +106,11 @@ function RowActions({ row }: { row: Partner }) {
 export default function PartnersPage() {
   useRealtime("partners");
   const [scope, setScope] = useState("All");
+  const navigate = useNavigate();
+  const [profileId, setProfileId] = useState<string | null>(null);
   const list = usePartners(scope);
   const stats = usePartnerStats();
+  const perms = usePermissions();
 
   const columns: Column<Partner>[] = [
     {
@@ -138,11 +178,19 @@ export default function PartnersPage() {
   return (
     <div className="content-container space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
-        title="Partners"
-        subtitle="Manage DSA, connector and channel partner accounts."
+        title="Channel Partners"
+        subtitle="Channel partners only: DSAs, connectors, builders, CAs and referral partners. Click a partner to see everything about them, edit their details and documents, set their commission and approve them. Branch team partners (NSM, ZSM, RSM, BSM) are under Our Team Management."
         icon={Handshake}
         iconColor="oklch(0.65 0.14 65)"
+        actions={
+          perms.can("partners", "create") ? (
+            <Button size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => navigate("/partners/new")}>
+              <UserPlus className="w-3.5 h-3.5" /> Create Partner
+            </Button>
+          ) : undefined
+        }
       />
+
 
       {stats.isLoading ? (
         <StatGridSkeleton />
@@ -154,6 +202,8 @@ export default function PartnersPage() {
           <StatCard label="Suspended" value={s?.suspended ?? 0} tone="danger" />
         </div>
       )}
+
+      <PartnerProfileDialog id={profileId} onClose={() => setProfileId(null)} />
 
       <ScopeTabs scopes={SCOPES} value={scope} onChange={setScope} />
 
@@ -167,6 +217,7 @@ export default function PartnersPage() {
         caption="Partners"
         searchPlaceholder="Search by name, business, code, phone or email…"
         exportFileName="partners"
+        onRowClick={(r) => setProfileId(r.id)}
         rowActions={(row) => <RowActions row={row} />}
         emptyState={<PresetEmptyState preset="partners" filtered={scope !== "All"} />}
       />

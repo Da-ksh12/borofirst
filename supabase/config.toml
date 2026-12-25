@@ -1,12 +1,20 @@
-# Supabase local development configuration.
-# project_id is set once the Supabase project is provisioned.
-
+# Supabase project configuration.
+#
+# `supabase config push` pushes this file's [api]/[auth]/[storage] sections
+# to the LINKED REMOTE PROJECT, not just local dev — confirmed live: an
+# earlier push here silently reset several unrelated production Auth
+# settings (self-signup, TOTP MFA, email-confirmation requirement, the API's
+# exposed schema list) to this file's dev-oriented defaults, because those
+# fields simply weren't specified here and pushing is a full sync, not a
+# diff of only what changed. Every field below that matters for production
+# is now spelled out explicitly, matching what was actually live before that
+# incident (site_url and the SMTP block are the only two intended changes).
 project_id = "borofirst"
 
 [api]
 enabled = true
 port = 54321
-schemas = ["public", "storage"]
+schemas = ["public", "graphql_public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000
 
@@ -22,20 +30,73 @@ port = 54323
 [storage]
 enabled = true
 # Global ceiling; per-bucket limits are set in 0001_storage_buckets.sql.
-file_size_limit = "100MiB"
+file_size_limit = "50MiB"
 
 [auth]
 enabled = true
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/auth/callback"]
+site_url = "https://borofirst.aflix.co.in"
+# Local dev talks to this same remote project (there is no local Supabase
+# stack in this workflow) — signInWithOtp/resetPasswordForEmail build
+# `${window.location.origin}/auth/callback` client-side, so GoTrue must
+# allow-list the localhost variant too, or "email me a link instead" and
+# "forgot password" silently fail for anyone developing locally.
+additional_redirect_urls = ["https://borofirst.aflix.co.in/auth/callback", "http://localhost:5173/auth/callback"]
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
+# Was off: provisioning is admin/lead-driven everywhere else (Users → Create
+# User, lead conversion), and there was no public registration form. Turned
+# on for 0070 (self-signup provisioning) — "Apply Now" across the whole
+# landing page led an anonymous visitor to a sign-in wall with no way to
+# ever create an account, since leads_insert (0021) requires `to
+# authenticated` and there was no other lead-creation path. Only the new
+# /apply signup form uses this; every other account is still admin/RM
+# provisioned exactly as before, and provision_self_signup_user() (0070)
+# only ever grants the "customer" role, never anything with elevated
+# permissions, regardless of what a signup request claims.
 enable_signup = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+# Read live from the Management API 2026-09-02 and pinned here so a future
+# `config push` cannot silently loosen these back to schema defaults — the
+# same failure mode as the incident documented at the top of this file, just
+# for rate limits instead of signup/MFA/schema settings.
+# email_sent was 2/hour — a testing-grade value that would have throttled
+# real signups/password-resets the moment more than a couple of people used
+# either in the same hour. Raised to 30 (matching the other per-hour limits
+# below) once Brevo's IP-authorization block was cleared, 2026-09-03.
+[auth.rate_limit]
+email_sent = 30
+sms_sent = 30
+anonymous_users = 30
+token_refresh = 150
+sign_in_sign_ups = 30
+token_verifications = 30
 
 [auth.email]
 enable_signup = true
-enable_confirmations = false
+# Was `true` in production (a new identity must confirm the email address
+# invited/registered before activation completes) — restoring after the
+# incident above turned this off.
+enable_confirmations = true
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.email.smtp]
+enabled = true
+host = "smtp-relay.brevo.com"
+port = 587
+# Brevo's SMTP login is tied to the Brevo account, not the "from" address —
+# confirmed live: using hr@aflix.co.in here gets "535 5.7.8 Authentication
+# failed" from Brevo's relay. This is the actual Login value from Brevo's
+# SMTP & API page.
+user = "b57993001@smtp-brevo.com"
+pass = "env(BREVO_SMTP_PASS)"
+admin_email = "hr@aflix.co.in"
+sender_name = "Borofirst"
 
 [realtime]
 enabled = true

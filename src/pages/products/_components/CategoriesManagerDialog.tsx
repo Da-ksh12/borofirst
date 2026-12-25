@@ -38,12 +38,12 @@ export default function CategoriesManagerDialog({ open, onClose, canWrite }: Pro
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     if (!form.code.trim() || !form.name.trim()) {
-      notify.error("Code and name are required.");
+      notify.error("Enter both a code (like HL) and a name (like Home Loan).");
       return;
     }
     try {
       await create.mutateAsync({
-        code: form.code.trim(),
+        code: form.code.trim().toUpperCase(),
         name: form.name.trim(),
         is_secured: form.isSecured,
         requires_property: form.requiresProperty,
@@ -61,8 +61,8 @@ export default function CategoriesManagerDialog({ open, onClose, canWrite }: Pro
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
             <div className="w-10 h-10 rounded-xl flex items-center justify-center"
-              style={{ background: "oklch(0.55 0.16 320 / 10%)" }}>
-              <Tags className="w-5 h-5" style={{ color: "oklch(0.55 0.16 320)" }} />
+              style={{ background: "color-mix(in oklch, var(--brand-green) 14%, transparent)" }}>
+              <Tags className="w-5 h-5" style={{ color: "var(--brand-green-deep)" }} />
             </div>
             <div>
               <DialogTitle>Product Categories</DialogTitle>
@@ -78,11 +78,11 @@ export default function CategoriesManagerDialog({ open, onClose, canWrite }: Pro
             <p className="text-xs text-muted-foreground py-4 text-center">No categories yet — add the first one below.</p>
           ) : (
             (categories.data ?? []).map((c) => (
-              <div key={c.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50">
+              <div key={c.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-muted/50">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <p className="text-sm font-medium text-slate-800 truncate">{c.name}</p>
-                    <span className="text-[10px] font-mono text-slate-400">{c.code}</span>
+                    <p className="text-sm font-medium text-foreground truncate">{c.name}</p>
+                    <span className="text-[10px] font-mono text-muted-foreground">{c.code}</span>
                   </div>
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-[11px] text-muted-foreground">{c.product_count} product{c.product_count === 1 ? "" : "s"}</span>
@@ -113,8 +113,8 @@ export default function CategoriesManagerDialog({ open, onClose, canWrite }: Pro
         </div>
 
         {canWrite && (
-          <form onSubmit={handleAdd} className="space-y-3 pt-3 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-600">Add Category</p>
+          <form onSubmit={handleAdd} className="space-y-3 pt-3 border-t border-border">
+            <p className="text-xs font-semibold text-muted-foreground">Add Category</p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Code *</Label>
@@ -122,7 +122,8 @@ export default function CategoriesManagerDialog({ open, onClose, canWrite }: Pro
                   value={form.code}
                   onChange={(e) => setForm({ ...form, code: e.target.value })}
                   placeholder="HL"
-                  className="h-9 text-sm font-mono"
+                  className="h-9 text-sm font-mono uppercase"
+                  autoComplete="off"
                 />
               </div>
               <div className="space-y-1">
@@ -136,11 +137,11 @@ export default function CategoriesManagerDialog({ open, onClose, canWrite }: Pro
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
                 <Checkbox checked={form.isSecured} onCheckedChange={(v) => setForm({ ...form, isSecured: v === true })} />
                 Secured
               </label>
-              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
                 <Checkbox checked={form.requiresProperty} onCheckedChange={(v) => setForm({ ...form, requiresProperty: v === true })} />
                 Requires property
               </label>
@@ -150,7 +151,6 @@ export default function CategoriesManagerDialog({ open, onClose, canWrite }: Pro
               size="sm"
               disabled={create.isPending}
               className="gap-1.5 text-xs cursor-pointer"
-              style={{ background: "linear-gradient(135deg, oklch(0.55 0.16 320), oklch(0.45 0.16 330))" }}
             >
               {create.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               Add Category

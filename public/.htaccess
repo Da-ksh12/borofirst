@@ -1,0 +1,27 @@
+# SPA fallback for client-side routing (React Router's BrowserRouter).
+# Without this, Apache 404s on any direct load or refresh of a route like
+# /dashboard, /leads, /users, etc. — those paths don't exist as real files,
+# only as client-side routes React Router resolves after index.html loads.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # Real files and directories (JS/CSS/images/etc.) are served as-is.
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Everything else falls back to index.html so React Router can take over.
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# Cache hashed build assets aggressively; never cache index.html itself
+# (it must always be re-fetched so users get the latest deployed build).
+<IfModule mod_headers.c>
+  <FilesMatch "index\.html$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+  <FilesMatch "\.(js|css|svg|png|jpg|jpeg|webp|woff2?)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>

@@ -36,6 +36,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireSupabase } from "@/supabase/client.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { assertUpdated } from "@/data/client.ts";
 import { isSupabaseConfigured } from "@/lib/env.ts";
 import { useMyCompanyId } from "./org.ts";
 
@@ -162,14 +163,39 @@ export function useRoleUsers(roleId: string | undefined) {
   });
 }
 
+/** Whose work a role can see. A role's ticks decide the buttons; its scope decides the rows. */
+export const SCOPE_CHOICES = [
+  { value: "self", label: "Self — only their own work", hint: "Records assigned to them, and nothing else." },
+  { value: "team", label: "Team — their own + people reporting to them", hint: "Needs a reporting manager set on each person." },
+  { value: "branch", label: "Branch — everything in their branch", hint: "Includes records nobody owns yet." },
+  { value: "department", label: "Department — everything in their department", hint: "" },
+  { value: "company", label: "Company — everything", hint: "" },
+] as const;
+export const scopeLabel = (v: string) => SCOPE_CHOICES.find((s) => s.value === v)?.label.split(" — ")[0] ?? v;
+
+/** Change whose work a role sees. `roles_admin_write`: is_super_admin() OR settings.configure. */
+export function useSetRoleScope() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, scope }: { id: string; scope: string }) => {
+      const supabase = requireSupabase();
+      const { data, error } = await supabase.from("roles").update({ scope_level: scope }).eq("id", id).select("id");
+      if (error) throw toAppError(error);
+      assertUpdated(data);
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["roles"] }),
+  });
+}
+
 /** `roles_admin_write`: is_super_admin() OR settings.configure. */
 export function useSetRoleActive() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("roles").update({ is_active: isActive }).eq("id", id);
+      const { data, error } = await supabase.from("roles").update({ is_active: isActive }).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["roles"] }),
   });
@@ -206,11 +232,16 @@ export function useCreateRole() {
   const qc = useQueryClient();
   const companyId = useMyCompanyId();
   return useMutation({
-    mutationFn: async (input: NewRole) => {
+    mutationFn: async (input: NewRole): Promise<string> => {
       if (!companyId.data) throw toAppError(new Error("Could not resolve your company — try again in a moment"));
       const supabase = requireSupabase();
-      const { error } = await supabase.from("roles").insert({ ...input, company_id: companyId.data });
+      const { data, error } = await supabase
+        .from("roles")
+        .insert({ ...input, company_id: companyId.data })
+        .select("id")
+        .single();
       if (error) throw toAppError(error);
+      return (data as { id: string }).id;
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["roles"] }),
   });
@@ -231,8 +262,9 @@ export function useDeleteRole() {
   return useMutation({
     mutationFn: async (id: string) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("roles").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id);
+      const { data, error } = await supabase.from("roles").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["roles"] }),
   });

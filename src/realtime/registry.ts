@@ -50,6 +50,10 @@ export const QK = {
   reports: ["reports"] as const,
   search: ["search"] as const,
   products: ["products"] as const,
+  targets: ["targets"] as const,
+  revenueShares: ["revenue-shares"] as const,
+  onboarding: ["onboarding"] as const,
+  hrRecruitment: ["hr-recruitment"] as const,
 } as const;
 
 type QueryKey = readonly unknown[];
@@ -128,6 +132,20 @@ export const TABLE_QUERY_MAP: Record<string, QueryKey[]> = {
   // ── Product catalogue — added for the real /products page (RC-2) ─────────
   product_categories: [QK.products],
   products: [QK.products],
+
+  // ── Target Management & Hierarchy Revenue-Sharing (0074/0075) ────────────
+  performance_targets: [QK.targets, QK.dashboard],
+  revenue_share_distributions: [QK.revenueShares, QK.applications],
+  revenue_share_matrix_versions: [QK.revenueShares],
+  revenue_share_matrix_lines: [QK.revenueShares],
+  commission_earnings: [QK.revenueShares],
+
+  // ── Partner onboarding (0078) ────────────────────────────────────────────
+  onboarding_applications: [QK.onboarding, QK.partners, QK.dashboard],
+
+  // ── HR recruitment (0079) ────────────────────────────────────────────────
+  hr_manpower_requests: [QK.hrRecruitment, QK.dashboard],
+  hr_candidates: [QK.hrRecruitment, QK.employees, QK.dashboard],
 };
 
 /** Every table this app subscribes to. */
@@ -181,6 +199,13 @@ export const AREA_TABLES = {
   partners: ["partners"],
   customers: ["customers", "applications"],
   products: ["product_categories", "products"],
+  targets: ["performance_targets"],
+  onboarding: ["onboarding_applications"],
+  hrRecruitment: ["hr_manpower_requests", "hr_candidates"],
+  revenueShares: [
+    "revenue_share_distributions", "revenue_share_matrix_versions",
+    "revenue_share_matrix_lines", "commission_earnings",
+  ],
 } as const satisfies Record<string, readonly string[]>;
 
 export type RealtimeArea = keyof typeof AREA_TABLES;

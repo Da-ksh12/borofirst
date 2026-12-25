@@ -6,7 +6,7 @@
  * second one.
  */
 import { useMemo, useState } from "react";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { Button } from "@/components/ui/button.tsx";
 import {
@@ -33,7 +33,20 @@ type ComboboxProps = {
   disabled?: boolean;
   loading?: boolean;
   className?: string;
+  /** When given, typing something that is not listed offers to add it. */
+  onCreate?: (text: string) => void;
 };
+
+/**
+ * For long place lists: match what was typed, in order. The default fuzzy match
+ * ranked unrelated towns first ("Pimpri" found "Mangrulpir").
+ */
+function bySubstring(value: string, term: string): number {
+  if (value.endsWith("__add")) return 0.01; // "Add …" stays, below real matches
+  const text = value.split("|~|")[0]!.toLowerCase();
+  const t = term.trim().toLowerCase();
+  return !t || text.startsWith(t) ? 1 : text.includes(t) ? 0.5 : 0;
+}
 
 export function Combobox({
   options,
@@ -45,8 +58,12 @@ export function Combobox({
   disabled,
   loading,
   className,
+  onCreate,
 }: ComboboxProps) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const typed = search.trim().replace(/\s+/g, " ");
+  const canCreate = !!onCreate && typed.length >= 2 && !options.some((o) => o.label.toLowerCase() === typed.toLowerCase());
   const selected = useMemo(() => options.find((o) => o.value === value), [options, value]);
 
   const grouped = useMemo(() => {
@@ -61,7 +78,7 @@ export function Combobox({
   }, [options]);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setSearch(""); }}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -78,8 +95,8 @@ export function Combobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-        <Command>
-          <CommandInput placeholder={searchPlaceholder} className="h-9 text-sm" />
+        <Command {...(onCreate ? { filter: bySubstring } : {})}>
+          <CommandInput placeholder={searchPlaceholder} value={search} onValueChange={setSearch} className="h-9 text-sm" />
           <CommandList>
             <CommandEmpty>{emptyText}</CommandEmpty>
             {grouped.map(([group, opts]) => (
@@ -87,7 +104,7 @@ export function Combobox({
                 {opts.map((opt) => (
                   <CommandItem
                     key={opt.value}
-                    value={`${opt.label} ${opt.hint ?? ""} ${opt.value}`}
+                    value={onCreate ? `${opt.label} ${opt.hint ?? ""}|~|${opt.value}` : `${opt.label} ${opt.hint ?? ""} ${opt.value}`}
                     onSelect={() => {
                       onChange(opt.value);
                       setOpen(false);
@@ -108,6 +125,13 @@ export function Combobox({
                 ))}
               </CommandGroup>
             ))}
+            {canCreate && (
+              <CommandGroup>
+                <CommandItem value={`${typed} __add`} onSelect={() => { onCreate!(typed); setOpen(false); }} className="cursor-pointer">
+                  <Plus className="mr-2 size-3.5" /> Add “{typed}”
+                </CommandItem>
+              </CommandGroup>
+            )}
           </CommandList>
         </Command>
       </PopoverContent>

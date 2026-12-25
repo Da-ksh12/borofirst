@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Borofirst</string>
+    <string name="title_activity_main">Borofirst</string>
+    <string name="package_name">com.borofirst.app</string>
+    <string name="custom_url_scheme">com.borofirst.app</string>
+</resources>

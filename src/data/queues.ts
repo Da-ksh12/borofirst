@@ -30,25 +30,38 @@ type QueueBase = {
   is_overdue: boolean | null;
 };
 
-/** `credit_queue(p_scope, p_limit)` — 0034_credit_department.sql */
-export type CreditQueueRow = QueueBase & {
+/**
+ * `credit_queue(p_scope, p_limit)` — 0034_credit_department.sql.
+ *
+ * Was typed with `foir_percent`/`ltv_percent`/`days_pending` — fields the
+ * function has never returned. It actually returns `stage`, `assigned_to`
+ * and `days_in_stage`; the mismatched names would have rendered as silent
+ * `undefined` in any UI built against this type, not a fetch error.
+ */
+export type CreditQueueRow = Omit<QueueBase, "status"> & {
   product_name: string | null;
   requested_amount: number | null;
-  foir_percent: number | null;
-  ltv_percent: number | null;
-  risk_grade: string | null;
+  stage: string;
   assigned_to: string | null;
   priority: string | null;
-  days_pending: number | null;
+  risk_grade: string | null;
+  days_in_stage: number | null;
+  created_at: string;
 };
 
 /** `banking_queue(p_scope, p_limit)` — 0035_banking_department.sql */
 export type BankingQueueRow = QueueBase & {
+  /** Application stage (`login_ready` = waiting to be submitted to a lender). */
+  stage?: string | null;
+  login_reference?: string | null;
+  requested_amount?: number | null;
+  open_queries?: number | null;
+  target_sanction_at?: string | null;
+  created_at?: string | null;
   lender_name: string | null;
   sanctioned_amount: number | null;
   disbursed_amount: number | null;
   bank_status: string | null;
-  days_pending: number | null;
 };
 
 /** `legal_queue(p_scope, p_limit)` — 0039_legal_department.sql */

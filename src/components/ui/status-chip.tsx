@@ -85,6 +85,8 @@ const TONE_BY_STATUS: Record<string, StatusTone> = {
   active: "success",
   paid: "success",
   cleared: "success",
+  achieved: "success",
+  exceeded: "success",
 
   // ── Terminal failure ──────────────────────────────────────────────────────
   rejected: "danger",
@@ -96,6 +98,9 @@ const TONE_BY_STATUS: Record<string, StatusTone> = {
   breached: "danger",
   suspended: "danger",
   blacklisted: "danger",
+  missed: "danger",
+  critical: "danger",
+  clawed_back: "danger",
 
   // ── Needs attention ───────────────────────────────────────────────────────
   on_hold: "warning",
@@ -135,6 +140,7 @@ const TONE_BY_STATUS: Record<string, StatusTone> = {
   on_track: "info",
   new: "info",
   assigned: "info",
+  eligible: "info",
 
   // ── Inert ─────────────────────────────────────────────────────────────────
   draft: "neutral",
@@ -144,6 +150,7 @@ const TONE_BY_STATUS: Record<string, StatusTone> = {
   inactive: "neutral",
   not_applicable: "neutral",
   withdrawn: "neutral",
+  no_data: "neutral",
 };
 
 /** Tone for a raw database status. Unknown values fall back to neutral. */

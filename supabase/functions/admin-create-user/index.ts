@@ -8,6 +8,21 @@
  * `public.users` row is created first and linked to the Auth identity, so an
  * administrator can set up staff before they ever sign in.
  *
+ * ── Password set by the admin, not an email invite ──────────────────────────
+ * Was `inviteUserByEmail()` — reasonable in principle (no plaintext credential
+ * transmitted by us), but Supabase invite links are single-use, and anything
+ * upstream of the recipient's own click — a corporate mail gateway's link
+ * scanner, a security product pre-fetching links in incoming mail — silently
+ * burns the token before the real click happens, landing on "invalid or
+ * expired" with no way back short of an admin resending it (see
+ * admin-resend-invite). Requested directly: an admin sets the initial
+ * password themselves and gives it to the person directly, exactly like the
+ * project's own demo accounts already work. `email_confirm: true` marks the
+ * identity confirmed at creation, so there is no link of any kind to expire.
+ * The person can change this password themselves afterwards through the
+ * email-code flow (`signInWithOtp` + `verifyOtp`, not a link either — same
+ * single-use-link failure mode, avoided the same way).
+ *
  * Deploy:  supabase functions deploy admin-create-user
  */
 import { withAuthorization } from "../_shared/authorize.ts";
@@ -18,6 +33,7 @@ type CreateUserBody = {
   email: string;
   fullName: string;
   phone?: string;
+  password: string;
   roleCode: string;
   departmentCode: string;
   designationCode: string;
@@ -40,7 +56,7 @@ Deno.serve(
     }
 
     for (const field of [
-      "email", "fullName", "roleCode", "departmentCode",
+      "email", "fullName", "password", "roleCode", "departmentCode",
       "designationCode", "orgUnitCode", "employeeCode",
     ] as const) {
       if (!body[field]) return fail(req, "VALIDATION", `Missing field: ${field}`);
@@ -49,6 +65,9 @@ Deno.serve(
     const email = body.email.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       return fail(req, "VALIDATION", "Invalid email address.");
+    }
+    if (body.password.length < 8) {
+      return fail(req, "VALIDATION", "Password must be at least 8 characters.");
     }
 
     const db = serviceClient();
@@ -90,16 +109,25 @@ Deno.serve(
     if (!role.data)    return fail(req, "VALIDATION", `Unknown role: ${body.roleCode}`);
 
     // ── Create the Auth identity ─────────────────────────────────────────────
-    // Invite rather than set a password: the account is activated by the person,
-    // so no plaintext credential is ever transmitted or stored by us.
+    // Admin-set password, confirmed immediately — no invite link to expire or
+    // be burned by a mail scanner. See the file header for why.
     const { data: authUser, error: authError } =
-      await db.auth.admin.inviteUserByEmail(email);
+      await db.auth.admin.createUser({
+        email,
+        password: body.password,
+        email_confirm: true,
+      });
 
     if (authError) {
       return fail(req, "CONFLICT", `Could not create identity: ${authError.message}`);
     }
 
     // ── Application records ──────────────────────────────────────────────────
+    // status is 'active' immediately, not 'pending_activation': there is no
+    // invite-acceptance step left to wait for — createUser() + email_confirm
+    // already leaves the identity fully usable, and activate_user_on_email_
+    // confirmation() (0062) only fires on an UPDATE of email_confirmed_at, not
+    // this INSERT, so relying on that trigger here would leave the row stuck.
     const { data: appUser, error: userError } = await db
       .from("users")
       .insert({
@@ -108,7 +136,7 @@ Deno.serve(
         full_name: body.fullName,
         email,
         phone: body.phone ?? null,
-        status: "pending_activation",
+        status: "active",
         must_change_password: true,
         created_by: caller.appUserId,
       })
@@ -150,16 +178,6 @@ Deno.serve(
       return fail(req, "CONFLICT", `Could not assign role: ${roleError.message}`);
     }
 
-    await db.from("activity_logs").insert({
-      actor_user_id: caller.appUserId,
-      action: "user_provisioned",
-      entity_type: "users",
-      entity_id: appUser.id,
-      entity_label: email,
-      description: `Provisioned ${body.fullName} as ${body.roleCode}`,
-      severity: "high",
-    });
-
-    return ok(req, { userId: appUser.id, email, status: "invited" }, 201);
+    return ok(req, { userId: appUser.id, email, status: "active" }, 201);
   }),
 );

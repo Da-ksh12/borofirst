@@ -7,12 +7,10 @@ import {
   FileText, Bell, Plus, ArrowRight, BadgeCheck,
   Layers, PhoneCall, Upload, Clock, CheckCircle2, XCircle, Banknote,
 } from "lucide-react";
-import { useLeads } from "@/data/leads.ts";
+import { useMyApplications } from "@/data/applications.ts";
 import { useUnreadCount } from "@/data/notifications.ts";
-import LeadStatusBadge from "@/components/ui/lead-status-badge.tsx";
+import { StatusChip } from "@/components/ui/status-chip.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
-import { format } from "date-fns";
-import { cn } from "@/lib/utils.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
 
 const PORTAL_LINKS = [
@@ -22,23 +20,25 @@ const PORTAL_LINKS = [
   { label: "Support",         href: "/customer/support",   icon: PhoneCall, color: "oklch(0.65 0.14 65)"  },
 ];
 
-// Was a second, independent copy of the invented 11-value status vocabulary
-// already found and fixed in lib/lead-status.ts — it didn't match the real
-// 15-value `lead_status` enum either, and would render nothing for any
-// status the fake list didn't happen to include. leadStatusConfig() is the
-// one place this mapping lives now.
+// Was reading `leads` — a lead only ever reflects the CRM label at capture
+// (or, since 0063, at the moment it converted); it never again moves as the
+// real file progresses through credit/legal/technical/banking/disbursement.
+// applications is the real engine's table, and applications_read (0021)
+// already scopes it to the caller's own record via can_access_case()'s
+// customer_id = auth_customer_id() branch.
+
+const APPROVED_GROUPS = new Set(["lender", "disbursement", "closure"]);
 
 export default function CustomerDashboard() {
-  useRealtime("leads");
+  useRealtime("applications");
   const navigate = useNavigate();
-  // RLS scopes `leads` to the caller, so this returns only their own.
-  const { data: leads } = useLeads();
+  const { data: apps } = useMyApplications();
   const { data: unread, isLoading: unreadLoading } = useUnreadCount();
 
-  const total    = leads?.length ?? 0;
-  const active   = leads?.filter(l => !["approved","disbursed","rejected","closed"].includes(l.status ?? "")).length ?? 0;
-  const approved = leads?.filter(l => l.status === "approved" || l.status === "disbursed").length ?? 0;
-  const recent   = leads?.filter(l => true).slice(0, 3) ?? [];
+  const total    = apps?.length ?? 0;
+  const active   = apps?.filter(a => a.status_group !== "closure" && a.status_group !== "terminated").length ?? 0;
+  const approved = apps?.filter(a => APPROVED_GROUPS.has(a.status_group)).length ?? 0;
+  const recent   = apps?.slice(0, 3) ?? [];
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-3xl mx-auto">
@@ -47,13 +47,13 @@ export default function CustomerDashboard() {
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}
         className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-lg font-black text-slate-800">My Dashboard</h1>
-          <p className="text-xs text-slate-500">Track your applications, documents, and KYC status.</p>
+          <h1 className="text-lg font-black text-foreground">My Dashboard</h1>
+          <p className="text-xs text-muted-foreground">Track your applications, documents, and KYC status.</p>
         </div>
         <Link
           to="/onboarding/customer"
           className="flex items-center gap-1.5 text-xs font-semibold text-white px-3 py-1.5 rounded-lg cursor-pointer"
-          style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
+          style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
         >
           <Plus className="w-3.5 h-3.5" /> New Application
         </Link>
@@ -62,9 +62,9 @@ export default function CustomerDashboard() {
       {/* KPI Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Applications",  value: leads === undefined ? null : total,    icon: FileText,   color: "oklch(0.42 0.18 245)" },
-          { label: "In Progress",   value: leads === undefined ? null : active,   icon: Clock,      color: "oklch(0.60 0.15 40)"  },
-          { label: "Approved",      value: leads === undefined ? null : approved, icon: CheckCircle2,color: "oklch(0.42 0.14 155)" },
+          { label: "Applications",  value: apps === undefined ? null : total,    icon: FileText,   color: "oklch(0.42 0.18 245)" },
+          { label: "In Progress",   value: apps === undefined ? null : active,   icon: Clock,      color: "oklch(0.60 0.15 40)"  },
+          { label: "Approved",      value: apps === undefined ? null : approved, icon: CheckCircle2,color: "oklch(0.42 0.14 155)" },
           { label: "Notifications", value: unreadLoading ? null : unread ?? 0,    icon: Bell,       color: "oklch(0.65 0.14 65)"  },
         ].map((k, i) => (
           <motion.div key={k.label}
@@ -80,9 +80,9 @@ export default function CustomerDashboard() {
             {k.value !== null ? (
               <p className="text-xl font-black" style={{ color: k.color }}>{k.value}</p>
             ) : (
-              <p className="text-xl font-black text-slate-300">—</p>
+              <p className="text-xl font-black text-muted-foreground/60">—</p>
             )}
-            <p className="text-[11px] font-semibold text-slate-500 mt-0.5">{k.label}</p>
+            <p className="text-[11px] font-semibold text-muted-foreground mt-0.5">{k.label}</p>
           </motion.div>
         ))}
       </div>
@@ -110,16 +110,16 @@ export default function CustomerDashboard() {
       {/* My Applications — live data */}
       <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.35 }}
-        className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
+        className="bg-card rounded-2xl border border-border shadow-sm overflow-hidden"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <p className="text-sm font-bold text-slate-800">My Applications</p>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+          <p className="text-sm font-bold text-foreground">My Applications</p>
           <Link to="/my-applications" className="text-xs text-blue-600 flex items-center gap-1 cursor-pointer">
             View all <ArrowRight className="w-3 h-3" />
           </Link>
         </div>
 
-        {leads === undefined ? (
+        {apps === undefined ? (
           <div className="p-5 space-y-3">
             {[1,2].map(i => <Skeleton key={i} className="h-14 rounded-xl" />)}
           </div>
@@ -135,32 +135,28 @@ export default function CustomerDashboard() {
             <button
               onClick={() => navigate("/onboarding/customer")}
               className="text-xs font-semibold text-white px-3 py-1.5 rounded-lg cursor-pointer"
-              style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
+              style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}
             >
               Apply Now
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
-            {recent.map((lead) => {
-              // `lead_number` is allocated by the database, so it IS the reference.
-              const ref = lead.lead_number;
-              return (
-                <div key={lead.id} className="flex items-center gap-3 px-5 py-3.5">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                    style={{ background: "oklch(0.96 0.015 245)" }}>
-                    <FileText className="w-3.5 h-3.5" style={{ color: "oklch(0.42 0.18 245)" }} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-slate-800 truncate">
-                      {lead.property_location ?? "Loan application"}
-                    </p>
-                    <p className="text-[10px] text-muted-foreground font-mono">{ref}</p>
-                  </div>
-                  <LeadStatusBadge status={lead.status} size="sm" />
+          <div className="divide-y divide-border">
+            {recent.map((app) => (
+              <div key={app.id} className="flex items-center gap-3 px-5 py-3.5">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                  style={{ background: "oklch(0.96 0.015 245)" }}>
+                  <FileText className="w-3.5 h-3.5" style={{ color: "oklch(0.42 0.18 245)" }} />
                 </div>
-              );
-            })}
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-foreground truncate">
+                    {app.product_name ?? "Loan application"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground font-mono">{app.application_number}</p>
+                </div>
+                <StatusChip status={app.stage} size="sm" />
+              </div>
+            ))}
           </div>
         )}
       </motion.div>

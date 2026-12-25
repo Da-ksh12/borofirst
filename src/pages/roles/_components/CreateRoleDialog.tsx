@@ -9,8 +9,8 @@
  * after, not in this form.
  */
 import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { X, ShieldPlus, AlertTriangle } from "lucide-react";
+import { FormModal, FormFooter } from "@/components/ui/form-modal.tsx";
+import { ShieldPlus, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
@@ -20,11 +20,15 @@ import {
 } from "@/components/ui/select.tsx";
 import { notify } from "@/lib/toast.ts";
 import { toAppError } from "@/lib/errors.ts";
-import { useCreateRole } from "@/data/roles.ts";
+import { SCOPE_CHOICES, useCreateRole } from "@/data/roles.ts";
 
 type Props = {
   open: boolean;
   onClose: () => void;
+  /** Called with the new role's id right after a successful create, so the
+   * list can jump to and highlight it — otherwise it lands wherever sort
+   * order puts it, often off the visible page. */
+  onCreated?: (id: string) => void;
 };
 
 const PRINCIPAL_TYPES = [
@@ -33,15 +37,9 @@ const PRINCIPAL_TYPES = [
   { value: "customer", label: "Customer" },
 ];
 
-const SCOPE_LEVELS = [
-  { value: "self", label: "Self — only rows the user owns" },
-  { value: "team", label: "Team — self + direct/indirect reports" },
-  { value: "branch", label: "Branch — the user's org unit subtree" },
-  { value: "department", label: "Department — all rows in the department" },
-  { value: "company", label: "Company — everything" },
-];
+const SCOPE_LEVELS = SCOPE_CHOICES;
 
-export default function CreateRoleDialog({ open, onClose }: Props) {
+export default function CreateRoleDialog({ open, onClose, onCreated }: Props) {
   const create = useCreateRole();
   const [form, setForm] = useState({
     code: "", name: "", description: "", principal_type: "employee", scope_level: "self",
@@ -58,7 +56,7 @@ export default function CreateRoleDialog({ open, onClose }: Props) {
     e.preventDefault();
     setError(null);
     try {
-      await create.mutateAsync({
+      const id = await create.mutateAsync({
         code: form.code.trim().toLowerCase().replace(/\s+/g, "_"),
         name: form.name.trim(),
         description: form.description.trim() || null,
@@ -66,6 +64,7 @@ export default function CreateRoleDialog({ open, onClose }: Props) {
         scope_level: form.scope_level,
       });
       notify.success(`Role "${form.name}" created`, "Open it to grant its first permissions.");
+      onCreated?.(id);
       handleClose();
     } catch (err) {
       setError(toAppError(err).message);
@@ -73,22 +72,8 @@ export default function CreateRoleDialog({ open, onClose }: Props) {
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm" onClick={handleClose} />
-          <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ duration: 0.2 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md pointer-events-auto overflow-hidden">
-              <div className="px-6 py-4 flex items-center justify-between border-b border-slate-100" style={{ background: "linear-gradient(135deg, oklch(0.97 0.01 245), white)" }}>
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}>
-                    <ShieldPlus className="w-4 h-4 text-white" />
-                  </div>
-                  <h2 className="text-sm font-bold text-slate-800">New Role</h2>
-                </div>
-                <button type="button" onClick={handleClose} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"><X className="w-4 h-4 text-slate-400" /></button>
-              </div>
-              <form onSubmit={handleSubmit} className="p-6 space-y-4">
+    <FormModal open={open} onClose={handleClose} size="md" title="New Role" subtitle="Create a role, then grant its permissions" icon={ShieldPlus}>
+      <form onSubmit={handleSubmit} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
                 {error && (
                   <div role="alert" className="flex items-start gap-2 rounded-lg border border-danger-border bg-danger-bg px-3 py-2.5 text-xs text-danger">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /><span>{error}</span>
@@ -111,7 +96,7 @@ export default function CreateRoleDialog({ open, onClose }: Props) {
                 <div className="space-y-1.5">
                   <Label className="text-xs">Holder type</Label>
                   <Select value={form.principal_type} onValueChange={(v) => setForm({ ...form, principal_type: v })}>
-                    <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-9 w-full text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {PRINCIPAL_TYPES.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
                     </SelectContent>
@@ -120,23 +105,19 @@ export default function CreateRoleDialog({ open, onClose }: Props) {
                 <div className="space-y-1.5">
                   <Label className="text-xs">Data scope</Label>
                   <Select value={form.scope_level} onValueChange={(v) => setForm({ ...form, scope_level: v })}>
-                    <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-9 w-full text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {SCOPE_LEVELS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="flex gap-3 pt-2">
+                <FormFooter>
                   <Button type="button" variant="outline" onClick={handleClose} className="flex-1 cursor-pointer" disabled={create.isPending}>Cancel</Button>
-                  <Button type="submit" disabled={create.isPending} className="flex-1 cursor-pointer" style={{ background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" }}>
+                  <Button type="submit" disabled={create.isPending} className="flex-1 cursor-pointer">
                     {create.isPending ? "Creating…" : "Create Role"}
                   </Button>
-                </div>
-              </form>
-            </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+                </FormFooter>
+      </form>
+    </FormModal>
   );
 }

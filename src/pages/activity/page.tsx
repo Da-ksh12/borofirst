@@ -48,7 +48,7 @@ function EventRow({ event }: { event: ActivityEvent }) {
         {open ? <ChevronUp className="size-3.5 text-muted-foreground" /> : <ChevronDown className="size-3.5 text-muted-foreground" />}
       </button>
       {open && (
-        <pre className="mx-4 mb-3 p-3 rounded-lg bg-slate-50 text-[11px] text-slate-600 overflow-x-auto">
+        <pre className="mx-4 mb-3 p-3 rounded-lg bg-muted/50 text-[11px] text-muted-foreground overflow-x-auto">
           {JSON.stringify(event.payload, null, 2)}
         </pre>
       )}

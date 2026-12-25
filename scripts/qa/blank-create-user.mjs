@@ -1,0 +1,10 @@
+import { launch, openAs, startServer, stopServer, SHOTS } from "./lib.mjs";
+startServer(4186);
+const browser = await launch();
+const { pg, log, go } = await openAs(browser, "superadmin@borofirst.test", { width: 1366, height: 800, base: "http://localhost:4186" });
+await go("/users", 1800);
+await pg.getByRole("button", { name: /create user/i }).first().click(); await pg.waitForTimeout(900);
+await pg.screenshot({ path: SHOTS + "blank-create-user.png" });
+console.log((await pg.evaluate(() => (document.querySelector("[role=dialog]")?.innerText ?? "NO DIALOG").replace(/\s+/g, " ").trim())).slice(0, 600));
+console.log("http:", JSON.stringify(log.http.map((h) => h.status + " " + h.path)));
+await browser.close(); stopServer();

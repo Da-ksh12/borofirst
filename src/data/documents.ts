@@ -140,6 +140,7 @@ function resolveBucket(scope: {
 
 /** Reject before uploading rather than after. */
 const MAX_BYTES = 25 * 1024 * 1024;
+export const MAX_DOC_BYTES = MAX_BYTES;
 const ALLOWED = new Set([
   "application/pdf",
   "image/jpeg",
@@ -147,6 +148,8 @@ const ALLOWED = new Set([
   "image/webp",
   "image/heic",
 ]);
+
+export const ALLOWED_DOC_TYPES = ALLOWED;
 
 export function useUploadDocument() {
   const qc = useQueryClient();

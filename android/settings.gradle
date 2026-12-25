@@ -1,0 +1,13 @@
+plugins {
+    // Some Capacitor plugin modules declare a Java 21 toolchain requirement,
+    // and this machine only has JDK 17 installed. The Foojay resolver lets
+    // Gradle provision the matching JDK itself rather than requiring one to
+    // be pre-installed system-wide.
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+
+apply from: 'capacitor.settings.gradle'

@@ -10,6 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireSupabase } from "@/supabase/client.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { assertUpdated } from "@/data/client.ts";
 import { isSupabaseConfigured } from "@/lib/env.ts";
 
 // ── Categories ───────────────────────────────────────────────────────────────
@@ -80,8 +81,9 @@ export function useSetCategoryActive() {
   return useMutation({
     mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("product_categories").update({ is_active: isActive }).eq("id", id);
+      const { data, error } = await supabase.from("product_categories").update({ is_active: isActive }).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["products"] }),
   });
@@ -106,6 +108,8 @@ export type Product = {
   requires_insurance: boolean;
   is_approved: boolean;
   is_active: boolean;
+  applicable_categories: string[] | null;
+  workflow_definition_id: string | null;
 };
 
 type ProductQueryRow = Omit<Product, "category_name"> & { product_categories: { name: string } | null };
@@ -121,6 +125,7 @@ export function useProducts() {
         .select(
           "id,category_id,code,name,description,min_amount,max_amount,min_tenure_months,max_tenure_months," +
             "requires_legal_review,requires_technical_review,requires_property,requires_insurance,is_approved,is_active," +
+            "applicable_categories,workflow_definition_id," +
             "product_categories(name)",
         )
         .is("deleted_at", null)
@@ -128,6 +133,7 @@ export function useProducts() {
       if (error) throw toAppError(error);
       return ((data ?? []) as unknown as ProductQueryRow[]).map((r) => ({
         ...r,
+        applicable_categories: Array.isArray(r.applicable_categories) ? r.applicable_categories : [],
         category_name: r.product_categories?.name ?? null,
       }));
     },
@@ -147,6 +153,8 @@ export type NewProduct = {
   requires_technical_review?: boolean;
   requires_property?: boolean;
   requires_insurance?: boolean;
+  applicable_categories?: string[];
+  workflow_definition_id?: string | null;
   created_by?: string | null;
 };
 
@@ -155,7 +163,7 @@ export function useCreateProduct() {
   return useMutation({
     mutationFn: async (input: NewProduct) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("products").insert(input);
+      const { error } = await supabase.from("products").insert(input as never);
       if (error) throw toAppError(error);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["products"] }),
@@ -169,8 +177,9 @@ export function useUpdateProduct() {
   return useMutation({
     mutationFn: async ({ id, fields }: { id: string; fields: ProductEdit }) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("products").update(fields).eq("id", id);
+      const { data, error } = await supabase.from("products").update(fields as never).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["products"] }),
   });
@@ -181,8 +190,9 @@ export function useSetProductActive() {
   return useMutation({
     mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("products").update({ is_active: isActive }).eq("id", id);
+      const { data, error } = await supabase.from("products").update({ is_active: isActive }).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["products"] }),
   });
@@ -212,8 +222,9 @@ export function useDeleteProduct() {
   return useMutation({
     mutationFn: async (id: string) => {
       const supabase = requireSupabase();
-      const { error } = await supabase.from("products").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id);
+      const { data, error } = await supabase.from("products").update({ deleted_at: new Date().toISOString(), is_active: false }).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["products"] }),
   });

@@ -14,6 +14,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { requireSupabase } from "@/supabase/client.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { assertUpdated, readAllPages } from "@/data/client.ts";
 import { isSupabaseConfigured } from "@/lib/env.ts";
 
 export const PAYOUT_KEY = ["payouts"] as const;
@@ -90,7 +91,10 @@ export type PayoutStats = {
   failed: number;
   netAmount: number;
   pendingAmount: number;
+  /** All payouts ever completed. */
   paidAmount: number;
+  /** Payouts completed (paid_on) in the current calendar month. */
+  paidThisMonthAmount: number;
 };
 
 export function usePayoutStats() {
@@ -99,15 +103,12 @@ export function usePayoutStats() {
     enabled: isSupabaseConfigured,
     queryFn: async (): Promise<PayoutStats> => {
       const supabase = requireSupabase();
-      const { data, error } = await supabase
-        .from("payouts")
-        .select("status, net_amount");
-      if (error) throw toAppError(error);
-
-      const rows = (data ?? []) as Array<{
+      const rows = await readAllPages<{
         status: string;
         net_amount: number | null;
-      }>;
+        paid_on: string | null;
+      }>((a, b) => supabase.from("payouts").select("status, net_amount, paid_on").order("id").range(a, b));
+      const month = new Date().toISOString().slice(0, 7);
       const sumWhere = (pred: (s: string) => boolean) =>
         rows.filter((r) => pred(r.status)).reduce((a, r) => a + (r.net_amount ?? 0), 0);
 
@@ -120,6 +121,7 @@ export function usePayoutStats() {
         netAmount: rows.reduce((a, r) => a + (r.net_amount ?? 0), 0),
         pendingAmount: sumWhere((s) => s === "pending_approval" || s === "approved"),
         paidAmount: sumWhere((s) => s === "completed"),
+        paidThisMonthAmount: rows.filter((r) => r.status === "completed" && (r.paid_on ?? "").slice(0, 7) === month).reduce((a, r) => a + (r.net_amount ?? 0), 0),
       };
     },
   });
@@ -149,8 +151,9 @@ export function useUpdatePayoutStatus() {
       }
       if (status === "failed" && failureReason) patch.failure_reason = failureReason;
 
-      const { error } = await supabase.from("payouts").update(patch).eq("id", id);
+      const { data, error } = await supabase.from("payouts").update(patch).eq("id", id).select("id");
       if (error) throw toAppError(error);
+      assertUpdated(data);
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: PAYOUT_KEY });

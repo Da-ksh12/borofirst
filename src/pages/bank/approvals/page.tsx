@@ -18,14 +18,16 @@
  * a second, weaker copy of a rule the database already owns.
  */
 import { useState } from "react";
-import { BadgeCheck, Download, TrendingUp } from "lucide-react";
-import { PageHeader, ActionButton } from "@/components/OperationalPage.tsx";
+import { BadgeCheck, TrendingUp } from "lucide-react";
+import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
 import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
 import { StatGridSkeleton } from "@/components/ui/skeleton.tsx";
 import { StatCard } from "@/components/StatCard.tsx";
 import { ScopeTabs } from "@/components/ScopeTabs.tsx";
+import { usePermissions } from "@/hooks/use-iam.ts";
+import { BankingRowActions, waiting } from "@/pages/bank/_components/BankingActions.tsx";
 import { useRealtime } from "@/realtime/hooks.ts";
 import {
   useBankingQueue,
@@ -34,17 +36,22 @@ import {
 } from "@/data/queues.ts";
 import { formatCurrency, formatCurrencyCompact } from "@/data/client.ts";
 
-/** Scopes accepted by `banking_queue(p_scope, …)` — see 0035. */
+/** Scopes accepted by `banking_queue(p_scope, …)` — see 0035. Anything else returns every file. */
 const SCOPES = [
-  { id: "department", label: "All" },
+  { id: "all", label: "All" },
   { id: "mine", label: "Mine" },
-  { id: "pending", label: "Pending login" },
+  { id: "submitted", label: "Under bank review" },
+  { id: "query_raised", label: "Queries" },
   { id: "sanctioned", label: "Sanctioned" },
-  { id: "overdue", label: "Overdue" },
+  { id: "rejected", label: "Rejected" },
+  { id: "disbursed", label: "Disbursed" },
 ];
 
 export default function BankApprovalsPage() {
-  const [scope, setScope] = useState("department");
+  const perms = usePermissions();
+  const canEdit = perms.isSuperAdmin || perms.can("banking", "edit");
+  const canApprove = perms.isSuperAdmin || perms.can("banking", "approve");
+  const [scope, setScope] = useState("all");
 
   // One line makes this screen live: any change to applications, sanctions,
   // disbursements or queries invalidates exactly the queries that show them.
@@ -100,19 +107,15 @@ export default function BankApprovalsPage() {
       cell: (r) => <StatusChip status={r.bank_status ?? r.status} size="sm" />,
     },
     {
-      id: "days_pending",
-      header: "Ageing",
+      id: "waiting",
+      header: "Waiting / due",
       sortable: true,
       align: "right",
-      value: (r) => r.days_pending,
-      cell: (r) =>
-        r.days_pending === null ? (
-          <Cell value={null} />
-        ) : (
-          <span className={r.is_overdue ? "font-medium text-danger" : undefined}>
-            {r.days_pending.toFixed(0)}d
-          </span>
-        ),
+      value: (r) => waiting(r)?.n ?? null,
+      cell: (r) => {
+        const w = waiting(r);
+        return w ? <span className={w.overdue ? "font-medium text-danger" : undefined}>{w.label}</span> : <Cell value={null} />;
+      },
     },
   ];
 
@@ -125,7 +128,6 @@ export default function BankApprovalsPage() {
         subtitle="Banking department — sanctioned files, disbursement progress and lender decisions."
         icon={BadgeCheck}
         iconColor="oklch(0.54 0.15 155)"
-        actions={<ActionButton label="Export" icon={Download} />}
       />
 
       {dashboard.isLoading ? (
@@ -159,6 +161,7 @@ export default function BankApprovalsPage() {
         error={queue.error as Error | null}
         onRetry={() => void queue.refetch()}
         caption="Banking approval queue"
+        rowActions={(r) => <BankingRowActions row={r} canEdit={canEdit} canApprove={canApprove} />}
         searchPlaceholder="Search by application, customer or lender…"
         exportFileName="banking-approvals"
         emptyState={<PresetEmptyState preset="queue" />}

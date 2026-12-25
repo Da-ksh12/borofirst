@@ -1,14 +1,11 @@
 /**
- * Products — the product catalogue.
- *
- * `/products` used to redirect to `/financials` (RC-2) — no real page ever
- * existed. Built for real against `product_categories`/`products`
- * (migration 0004), which were already fully policy-protected in production
- * (Tier 1 reference data, `settings.configure` to write) with no client ever
- * reading or writing them.
+ * Product Master — browse the catalogue by category, open a product for its full
+ * detail, add one step by step, or import the client's catalogue in one click.
  */
-import { useState } from "react";
-import { ShoppingBag, Plus, Tags } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { ShoppingBag, Plus, Tags, Download, Home, ShieldCheck } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -16,92 +13,85 @@ import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
 import { StatGridSkeleton } from "@/components/ui/skeleton.tsx";
 import { StatCard } from "@/components/StatCard.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { usePermissions } from "@/hooks/use-iam.ts";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog.tsx";
+import { notify } from "@/lib/toast.ts";
+import { usePermissions, useAuthContext } from "@/hooks/use-iam.ts";
 import { useProductCategories, useProducts, type Product } from "@/data/products.ts";
-import { formatCurrency } from "@/data/client.ts";
+import { useLenderProducts } from "@/data/lenders.ts";
+import { CATALOGUE_PRODUCTS, importCatalogue } from "@/data/catalogue.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
 import CategoriesManagerDialog from "./_components/CategoriesManagerDialog.tsx";
-import CreateProductDialog from "./_components/CreateProductDialog.tsx";
-import ProductDetailDrawer from "./_components/ProductDetailDrawer.tsx";
+import { money, range } from "./_components/parts.tsx";
 
 export default function ProductsPage() {
+  useRealtime("products");
+  const navigate = useNavigate();
+  const qc = useQueryClient();
   const perms = usePermissions();
-  const canWrite = perms.isSuperAdmin || perms.can("settings", "configure");
+  const auth = useAuthContext();
+  const canWrite = perms.isSuperAdmin || perms.can("settings", "configure") || perms.can("masters", "configure");
 
   const categories = useProductCategories();
   const products = useProducts();
+  const banks = useLenderProducts();
 
+  const [params, setParams] = useSearchParams();
+  const categoryId = params.get("category") ?? "";
   const [categoriesOpen, setCategoriesOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  // An id, not the row object — so the drawer always reflects the latest
-  // fetch (e.g. right after Approve) instead of the stale snapshot taken at
-  // the moment the row was clicked.
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = (products.data ?? []).find((p) => p.id === selectedId) ?? null;
+  const [importOpen, setImportOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  const all = useMemo(() => [...(products.data ?? [])].sort((a, b) => a.code.localeCompare(b.code, "en", { numeric: true })), [products.data]);
+  const shown = categoryId ? all.filter((p) => p.category_id === categoryId) : all;
+  const category = categories.data?.find((c) => c.id === categoryId);
+  const bankCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const b of banks.data ?? []) if (b.is_active) m.set(b.product_id, (m.get(b.product_id) ?? 0) + 1);
+    return m;
+  }, [banks.data]);
+  const missing = products.data ? CATALOGUE_PRODUCTS.filter((p) => !all.some((x) => x.code === p.code)).length : 0;
+  const cards = [...(categories.data ?? [])].filter((c) => c.is_active || c.product_count > 0).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+
+  const runImport = async () => {
+    setImporting(true);
+    try {
+      const r = await importCatalogue(auth!.user.id);
+      await qc.invalidateQueries({ queryKey: ["products"] });
+      notify.success(`Imported ${r.products} products and ${r.categories} categories as drafts`);
+    } catch (e) {
+      notify.error(e, "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const columns: Column<Product>[] = [
     {
-      id: "name",
-      header: "Product",
-      sortable: true,
-      value: (r) => r.name,
+      id: "name", header: "Product", sortable: true, value: (r) => `${r.code} ${r.name}`,
       cell: (r) => (
         <div>
-          <p className="font-medium">{r.name}</p>
-          <p className="text-xs text-muted-foreground font-mono">{r.code}</p>
+          <Link to={`/products/${r.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{r.name}</Link>
+          <p className="font-mono text-xs text-muted-foreground">{r.code}</p>
         </div>
       ),
     },
-    {
-      id: "category_name",
-      header: "Category",
-      value: (r) => r.category_name,
-      cell: (r) => <Cell value={r.category_name} />,
-    },
-    {
-      id: "min_amount",
-      header: "Amount Range",
-      value: (r) => r.min_amount,
-      cell: (r) => (
-        <span className="text-xs">
-          {r.min_amount ? formatCurrency(r.min_amount) : "—"} – {r.max_amount ? formatCurrency(r.max_amount) : "—"}
-        </span>
-      ),
-    },
-    {
-      id: "tenure",
-      header: "Tenure",
-      hideOnMobile: true,
-      value: (r) => r.min_tenure_months,
-      cell: (r) => (
-        <span className="text-xs">
-          {r.min_tenure_months ?? "—"}–{r.max_tenure_months ?? "—"} mo
-        </span>
-      ),
-    },
-    {
-      id: "is_approved",
-      header: "Approval",
-      value: (r) => (r.is_approved ? "approved" : "pending"),
-      cell: (r) => <StatusChip status={r.is_approved ? "approved" : "pending"} size="sm" />,
-    },
-    {
-      id: "is_active",
-      header: "Status",
-      sortable: true,
-      value: (r) => (r.is_active ? "active" : "inactive"),
-      cell: (r) => <StatusChip status={r.is_active ? "active" : "inactive"} size="sm" />,
-    },
+    { id: "category_name", header: "Category", sortable: true, value: (r) => r.category_name, cell: (r) => <Cell value={r.category_name} /> },
+    { id: "amount", header: "Loan amount", value: (r) => r.min_amount, cell: (r) => <span className="text-xs">{range(money(r.min_amount), money(r.max_amount))}</span> },
+    { id: "banks", header: "Banks", sortable: true, align: "right", value: (r) => bankCount.get(r.id) ?? 0, cell: (r) => <span className="tabular-nums">{bankCount.get(r.id) ?? 0}</span> },
+    { id: "approval", header: "Approval", sortable: true, value: (r) => (r.is_approved ? "approved" : "draft"), cell: (r) => <StatusChip status={r.is_approved ? "approved" : "pending"} label={r.is_approved ? "Approved" : "Draft"} size="sm" /> },
+    { id: "is_active", header: "Status", value: (r) => (r.is_active ? "active" : "inactive"), cell: (r) => <StatusChip status={r.is_active ? "active" : "inactive"} size="sm" /> },
   ];
 
-  const activeProducts = (products.data ?? []).filter((p) => p.is_active).length;
-  const approvedProducts = (products.data ?? []).filter((p) => p.is_approved).length;
-  const pendingApproval = (products.data ?? []).filter((p) => !p.is_approved).length;
+  const pick = (id: string) => setParams(id ? { category: id } : {}, { replace: true });
 
   return (
     <div className="content-container space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
         title="Products"
-        subtitle="Manage the loan product catalogue and categories."
+        subtitle="Every loan, card, insurance and scheme Borofirst offers, by category."
         icon={ShoppingBag}
         iconColor="oklch(0.38 0.12 245)"
         actions={
@@ -109,50 +99,78 @@ export default function ProductsPage() {
             <Button variant="outline" size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => setCategoriesOpen(true)}>
               <Tags className="w-3.5 h-3.5" /> Categories ({categories.data?.length ?? 0})
             </Button>
+            {canWrite && missing > 0 && (
+              <Button variant="outline" size="sm" className="gap-1.5 text-xs cursor-pointer" disabled={importing || !auth} onClick={() => setImportOpen(true)}>
+                <Download className="w-3.5 h-3.5" /> {importing ? "Importing…" : `Import client catalogue (${missing})`}
+              </Button>
+            )}
             {canWrite && (
-              <Button size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => setCreateOpen(true)}>
-                <Plus className="w-3.5 h-3.5" /> New Product
+              <Button size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => void navigate(`/products/new${categoryId ? `?category=${categoryId}` : ""}`)}>
+                <Plus className="w-3.5 h-3.5" /> Add product
               </Button>
             )}
           </>
         }
       />
 
-      {products.isLoading ? (
-        <StatGridSkeleton />
-      ) : (
+      {products.isLoading ? <StatGridSkeleton /> : (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <StatCard label="Total Products" value={products.data?.length ?? 0} tone="info" />
-          <StatCard label="Active" value={activeProducts} tone="success" />
-          <StatCard label="Approved" value={approvedProducts} tone="success" />
-          <StatCard label="Pending Approval" value={pendingApproval} tone="warning" />
+          <StatCard label="Products" value={all.length} tone="info" />
+          <StatCard label="Approved" value={all.filter((p) => p.is_approved).length} tone="success" />
+          <StatCard label="Drafts awaiting approval" value={all.filter((p) => !p.is_approved).length} tone="warning" />
+          <StatCard label="With a bank set up" value={all.filter((p) => bankCount.has(p.id)).length} tone="info" />
         </div>
       )}
 
+      {cards.length > 0 && (
+        <nav aria-label="Categories" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {[{ id: "", name: "All products", product_count: all.length, is_secured: false, requires_property: false }, ...cards].map((c) => {
+            const approved = all.filter((p) => (!c.id || p.category_id === c.id) && p.is_approved).length;
+            const on = categoryId === c.id;
+            return (
+              <button key={c.id || "all"} type="button" aria-pressed={on} onClick={() => pick(c.id)}
+                className={`cursor-pointer rounded-xl border p-3 text-left transition-colors ${on ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted/60"}`}>
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold leading-tight">{c.name}</span>
+                  {c.requires_property ? <Home className="size-3.5 shrink-0 text-muted-foreground" aria-label="Property backed" /> : c.is_secured ? <ShieldCheck className="size-3.5 shrink-0 text-muted-foreground" aria-label="Secured" /> : null}
+                </span>
+                <span className="mt-1 block text-xs text-muted-foreground">{c.product_count} product{c.product_count === 1 ? "" : "s"} · {approved} approved</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
       <DataTable
-        data={products.data}
+        data={products.data ? shown : undefined}
         columns={columns}
         getRowId={(r) => r.id}
         isLoading={products.isLoading}
         error={products.error as Error | null}
         onRetry={() => void products.refetch()}
-        caption="Products"
-        searchPlaceholder="Search products…"
+        caption={category ? category.name : "All products"}
+        searchPlaceholder={category ? `Search ${category.name}…` : "Search products…"}
         exportFileName="products"
-        onRowClick={(row) => setSelectedId(row.id)}
-        emptyState={
-          <PresetEmptyState preset="products" onAction={canWrite ? () => setCreateOpen(true) : undefined} />
-        }
+        onRowClick={(row) => void navigate(`/products/${row.id}`)}
+        emptyState={<PresetEmptyState preset="products" onAction={canWrite ? () => void navigate("/products/new") : undefined} />}
       />
 
       <CategoriesManagerDialog open={categoriesOpen} onClose={() => setCategoriesOpen(false)} canWrite={canWrite} />
-      <CreateProductDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        categories={categories.data ?? []}
-        categoriesLoading={categories.isLoading}
-      />
-      <ProductDetailDrawer product={selected} onClose={() => setSelectedId(null)} />
+      <AlertDialog open={importOpen} onOpenChange={setImportOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Import the client's catalogue?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Adds the {missing} products from the Phase 2 document that are not here yet, in their categories. They arrive as
+              drafts: nothing can be sold until it is approved. Products you already have are not changed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="cursor-pointer">Cancel</AlertDialogCancel>
+            <AlertDialogAction className="cursor-pointer" onClick={() => void runImport()}>Import</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

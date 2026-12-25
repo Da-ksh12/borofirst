@@ -29,7 +29,7 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   Upload, Search, FileText, Image as ImageIcon,
   CheckCircle2, Clock, XCircle, AlertCircle, Eye,
-  Download, FolderOpen, Shield, X, RefreshCw, ExternalLink,
+  Download, FolderOpen, Shield, X, RefreshCw, ExternalLink, Printer,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils.ts";
 import FileDropZone, { type UploadedFile } from "@/components/ui/file-drop-zone.tsx";
 import { notify } from "@/lib/toast.ts";
 import { usePermissions } from "@/hooks/use-iam.ts";
+import DeleteRecordButton from "@/components/DeleteRecordButton.tsx";
 import { useRealtime } from "@/realtime/hooks.ts";
 import {
   useDocuments, useUploadDocument, useDocumentTypes, useDocumentUrl,
@@ -54,19 +55,19 @@ const STATUS_CONFIG: Record<
   string,
   { label: string; icon: React.ElementType; color: string; bg: string; ring: string }
 > = {
-  requested:            { label: "Requested",            icon: Clock,        color: "text-slate-600",   bg: "bg-slate-50",   ring: "ring-slate-200"   },
+  requested:            { label: "Requested",            icon: Clock,        color: "text-muted-foreground",   bg: "bg-muted/50",   ring: "ring-border"   },
   uploaded:              { label: "Uploaded",              icon: Clock,        color: "text-blue-700",    bg: "bg-blue-50",    ring: "ring-blue-200"    },
   under_review:          { label: "Under Review",          icon: Shield,       color: "text-amber-700",   bg: "bg-amber-50",   ring: "ring-amber-200"   },
   approved:              { label: "Approved",              icon: CheckCircle2, color: "text-emerald-700", bg: "bg-emerald-50", ring: "ring-emerald-200" },
   rejected:              { label: "Rejected",              icon: XCircle,      color: "text-red-700",     bg: "bg-red-50",     ring: "ring-red-200"     },
   correction_required:   { label: "Correction Required",   icon: AlertCircle,  color: "text-orange-700",  bg: "bg-orange-50",  ring: "ring-orange-200"  },
-  expired:               { label: "Expired",               icon: XCircle,      color: "text-slate-500",   bg: "bg-slate-50",   ring: "ring-slate-200"   },
-  archived:              { label: "Archived",              icon: FolderOpen,   color: "text-slate-500",   bg: "bg-slate-50",   ring: "ring-slate-200"   },
-  superseded:            { label: "Superseded",             icon: RefreshCw,    color: "text-slate-500",   bg: "bg-slate-50",   ring: "ring-slate-200"   },
+  expired:               { label: "Expired",               icon: XCircle,      color: "text-muted-foreground",   bg: "bg-muted/50",   ring: "ring-border"   },
+  archived:              { label: "Archived",              icon: FolderOpen,   color: "text-muted-foreground",   bg: "bg-muted/50",   ring: "ring-border"   },
+  superseded:            { label: "Superseded",             icon: RefreshCw,    color: "text-muted-foreground",   bg: "bg-muted/50",   ring: "ring-border"   },
 };
 
 function statusConfig(status: string) {
-  return STATUS_CONFIG[status] ?? { label: status, icon: FileText, color: "text-slate-500", bg: "bg-slate-50", ring: "ring-slate-200" };
+  return STATUS_CONFIG[status] ?? { label: status, icon: FileText, color: "text-muted-foreground", bg: "bg-muted/50", ring: "ring-border" };
 }
 
 export default function DocumentsPage() {
@@ -119,8 +120,8 @@ export default function DocumentsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-800">Document Management</h1>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <h1 className="text-xl font-bold text-foreground">Document Management</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
             {docs.isLoading ? "Loading…" : `${filtered.length} of ${rows.length} document${rows.length === 1 ? "" : "s"}`}
           </p>
         </div>
@@ -128,8 +129,8 @@ export default function DocumentsPage() {
           size="sm"
           onClick={() => setShowUpload(true)}
           disabled={!perms.can("documents", "create")}
+          title={perms.can("documents", "create") ? undefined : "You don't have permission to upload documents"}
           className="gap-2 cursor-pointer self-start sm:self-auto"
-          style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
         >
           <Upload className="w-4 h-4" />
           Upload Document
@@ -143,7 +144,7 @@ export default function DocumentsPage() {
           onClick={() => setStatusFilter("all")}
           className={cn(
             "flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer",
-            statusFilter === "all" ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-600 border-slate-200 hover:border-slate-300",
+            statusFilter === "all" ? "bg-slate-800 text-white border-slate-800" : "bg-card text-muted-foreground border-border hover:border-border",
           )}
         >
           All ({rows.length})
@@ -159,7 +160,7 @@ export default function DocumentsPage() {
               onClick={() => setStatusFilter(statusFilter === key ? "all" : key)}
               className={cn(
                 "flex-shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer",
-                statusFilter === key ? `${cfg.bg} ${cfg.color} ring-1 ${cfg.ring} border-transparent` : "bg-white text-slate-500 border-slate-200 hover:border-slate-300",
+                statusFilter === key ? `${cfg.bg} ${cfg.color} ring-1 ${cfg.ring} border-transparent` : "bg-card text-muted-foreground border-border hover:border-border",
               )}
             >
               <Icon className="w-3 h-3" />
@@ -177,7 +178,7 @@ export default function DocumentsPage() {
             onClick={() => setCategoryFilter("all")}
             className={cn(
               "flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer",
-              categoryFilter === "all" ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-600 border-slate-200 hover:border-slate-300",
+              categoryFilter === "all" ? "bg-slate-800 text-white border-slate-800" : "bg-card text-muted-foreground border-border hover:border-border",
             )}
           >
             All Categories
@@ -189,7 +190,7 @@ export default function DocumentsPage() {
               onClick={() => setCategoryFilter(cat.code)}
               className={cn(
                 "flex-shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer",
-                categoryFilter === cat.code ? "bg-slate-800 text-white border-slate-800" : "bg-white text-slate-600 border-slate-200 hover:border-slate-300",
+                categoryFilter === cat.code ? "bg-slate-800 text-white border-slate-800" : "bg-card text-muted-foreground border-border hover:border-border",
               )}
             >
               {cat.name}
@@ -200,11 +201,11 @@ export default function DocumentsPage() {
 
       {/* Search */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <Input placeholder="Search documents..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-9 h-9 text-sm" />
         {search && (
           <button type="button" onClick={() => setSearch("")} className="absolute right-3 top-1/2 -translate-y-1/2 cursor-pointer">
-            <X className="w-3.5 h-3.5 text-slate-400 hover:text-slate-600" />
+            <X className="w-3.5 h-3.5 text-muted-foreground hover:text-muted-foreground" />
           </button>
         )}
       </div>
@@ -217,17 +218,17 @@ export default function DocumentsPage() {
       ) : docs.error ? (
         <div role="alert" className="flex flex-col items-center justify-center py-16 text-center">
           <AlertCircle className="w-8 h-8 text-danger mb-3" />
-          <p className="text-slate-700 font-semibold">Could not load documents</p>
-          <p className="text-sm text-slate-400 mt-1">{(docs.error as Error).message}</p>
+          <p className="text-foreground font-semibold">Could not load documents</p>
+          <p className="text-sm text-muted-foreground mt-1">{(docs.error as Error).message}</p>
           <Button variant="outline" size="sm" className="mt-4" onClick={() => void docs.refetch()}>Try again</Button>
         </div>
       ) : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
-            <FolderOpen className="w-7 h-7 text-slate-300" />
+          <div className="w-14 h-14 rounded-2xl bg-muted flex items-center justify-center mb-4">
+            <FolderOpen className="w-7 h-7 text-muted-foreground/60" />
           </div>
-          <p className="text-slate-600 font-semibold">{rows.length === 0 ? "No documents yet" : "No documents found"}</p>
-          <p className="text-sm text-slate-400 mt-1">{rows.length === 0 ? "Upload the first document to get started." : "Try adjusting your filters or search."}</p>
+          <p className="text-muted-foreground font-semibold">{rows.length === 0 ? "No documents yet" : "No documents found"}</p>
+          <p className="text-sm text-muted-foreground mt-1">{rows.length === 0 ? "Upload the first document to get started." : "Try adjusting your filters or search."}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -266,27 +267,27 @@ function DocCard({ doc, idx, onClick }: { doc: DocumentRow; idx: number; onClick
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: idx * 0.04, duration: 0.2 }}
-      className="bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-md hover:border-blue-200 transition-all cursor-pointer group"
+      className="bg-card rounded-xl border border-border overflow-hidden hover:shadow-md hover:border-blue-200 transition-all cursor-pointer group"
       onClick={onClick}
     >
       <div
         className="h-28 flex items-center justify-center relative"
-        style={{ background: "linear-gradient(135deg, oklch(0.96 0.01 245), oklch(0.98 0.005 245))" }}
+        style={{ background: "linear-gradient(135deg, color-mix(in oklch, var(--brand-blue) 9%, var(--card)), var(--card))" }}
       >
-        <FileIcon className="w-10 h-10 text-slate-300" />
+        <FileIcon className="w-10 h-10 text-muted-foreground/60" />
         <div className={cn("absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ring-1", cfg.bg, cfg.color, cfg.ring)}>
           <StatusIcon className="w-2.5 h-2.5" />
           {cfg.label}
         </div>
       </div>
       <div className="p-3">
-        <p className="text-xs font-semibold text-slate-800 truncate">{doc.title}</p>
-        <p className="text-[10px] text-slate-400 mt-0.5 truncate">{doc.file_name}</p>
+        <p className="text-xs font-semibold text-foreground truncate">{doc.title}</p>
+        <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{doc.file_name}</p>
         <div className="flex items-center justify-between mt-2">
-          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 truncate max-w-[100px]">
+          <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground truncate max-w-[100px]">
             {doc.category_name ?? doc.document_type ?? "—"}
           </span>
-          <span className="text-[10px] text-slate-400 flex-shrink-0">{sizeMb}MB</span>
+          <span className="text-[10px] text-muted-foreground flex-shrink-0">{sizeMb}MB</span>
         </div>
       </div>
     </motion.div>
@@ -297,6 +298,11 @@ function DocCard({ doc, idx, onClick }: { doc: DocumentRow; idx: number; onClick
 function DocDetailPanel({ doc, canVerify, onClose }: { doc: DocumentRow; canVerify: boolean; onClose: () => void }) {
   const cfg = statusConfig(doc.status);
   const StatusIcon = cfg.icon;
+  const perms = usePermissions();
+  const canDownload = perms.allow("documents.download", "documents.view");
+  const canPrint = perms.allow("documents.print", "documents.view");
+  const canReject = perms.allow("documents.reject", canVerify);
+  const canDelete = perms.allow("documents.delete", false) && perms.wired;
   const getUrl = useDocumentUrl();
   const verify = useVerifyDocument();
   const [busy, setBusy] = useState<"download" | "view" | "verify" | "reject" | null>(null);
@@ -315,6 +321,25 @@ function DocDetailPanel({ doc, canVerify, onClose }: { doc: DocumentRow; canVeri
       a.remove();
     } catch (e) {
       notify.error(e, `Could not ${mode === "download" ? "download" : "open"} the document`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // Print: pictures print straight away; for a PDF the browser's own viewer opens in a new tab, where Print is one click away.
+  const printDoc = async () => {
+    setBusy("view");
+    try {
+      const url = await getUrl.mutateAsync({ bucket: doc.bucket, path: doc.object_path, expiresIn: 120 });
+      if (/^image\//.test(doc.mime_type ?? "")) {
+        const w = window.open("", "_blank");
+        if (w) { w.document.write(`<img src="${url}" style="max-width:100%" onload="window.print()">`); w.document.close(); }
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+        notify.info("Opened in a new tab", "Press Ctrl+P there to print it.");
+      }
+    } catch (e) {
+      notify.error(e, "Could not open the document for printing");
     } finally {
       setBusy(null);
     }
@@ -341,15 +366,15 @@ function DocDetailPanel({ doc, canVerify, onClose }: { doc: DocumentRow; canVeri
     <>
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-40 bg-black/20 backdrop-blur-sm" onClick={onClose} />
       <motion.div
-        initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
+        initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.96 }}
         transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] as const }}
-        className="fixed right-0 top-0 bottom-0 z-50 w-full max-w-sm bg-white shadow-2xl flex flex-col"
+        className="fixed inset-0 z-50 m-auto flex h-fit max-h-[92vh] w-[94vw] max-w-lg flex-col overflow-hidden rounded-2xl bg-card shadow-2xl"
       >
-        <div className="px-5 py-4 border-b border-slate-100 flex-shrink-0" style={{ background: "linear-gradient(135deg, oklch(0.97 0.01 245), white)" }}>
+        <div className="px-5 py-4 border-b border-border flex-shrink-0" style={{ background: "linear-gradient(135deg, color-mix(in oklch, var(--brand-blue) 9%, var(--card)), var(--card))" }}>
           <div className="flex items-center justify-between">
-            <p className="text-sm font-bold text-slate-800 truncate pr-2">{doc.title}</p>
-            <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer flex-shrink-0">
-              <X className="w-4 h-4 text-slate-400" />
+            <p className="text-sm font-bold text-foreground truncate pr-2">{doc.title}</p>
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted cursor-pointer flex-shrink-0">
+              <X className="w-4 h-4 text-muted-foreground" />
             </button>
           </div>
           <div className={cn("mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ring-1", cfg.bg, cfg.color, cfg.ring)}>
@@ -359,9 +384,9 @@ function DocDetailPanel({ doc, canVerify, onClose }: { doc: DocumentRow; canVeri
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          <div className="w-full h-44 rounded-xl flex flex-col items-center justify-center gap-2 border border-slate-200" style={{ background: "linear-gradient(135deg, oklch(0.96 0.01 245), oklch(0.98 0.005 245))" }}>
-            <FileText className="w-12 h-12 text-slate-300" />
-            <p className="text-xs text-slate-400">Private bucket — preview opens a short-lived signed link</p>
+          <div className="w-full h-44 rounded-xl flex flex-col items-center justify-center gap-2 border border-border" style={{ background: "linear-gradient(135deg, color-mix(in oklch, var(--brand-blue) 9%, var(--card)), var(--card))" }}>
+            <FileText className="w-12 h-12 text-muted-foreground/60" />
+            <p className="text-xs text-muted-foreground">Private bucket — preview opens a short-lived signed link</p>
             <Button size="sm" variant="outline" className="cursor-pointer gap-1.5 text-xs mt-1" onClick={() => void openSigned("view")} disabled={busy !== null}>
               {busy === "view" ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}
               View Full <ExternalLink className="w-3 h-3" />
@@ -377,9 +402,9 @@ function DocDetailPanel({ doc, canVerify, onClose }: { doc: DocumentRow; canVeri
               { label: "Uploaded", value: new Date(doc.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) },
               doc.verified_at ? { label: "Reviewed", value: new Date(doc.verified_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) } : null,
             ].filter((x): x is { label: string; value: string } => x !== null).map((item) => (
-              <div key={item.label} className="flex items-start justify-between py-1.5 border-b border-slate-100 last:border-0">
-                <span className="text-xs text-slate-500">{item.label}</span>
-                <span className="text-xs font-medium text-slate-700 text-right ml-4 max-w-[150px] truncate">{item.value}</span>
+              <div key={item.label} className="flex items-start justify-between py-1.5 border-b border-border last:border-0">
+                <span className="text-xs text-muted-foreground">{item.label}</span>
+                <span className="text-xs font-medium text-foreground text-right ml-4 max-w-[150px] truncate">{item.value}</span>
               </div>
             ))}
           </div>
@@ -392,13 +417,22 @@ function DocDetailPanel({ doc, canVerify, onClose }: { doc: DocumentRow; canVeri
           )}
         </div>
 
-        <div className="flex-shrink-0 px-5 py-4 border-t border-slate-100 flex flex-col gap-2.5">
-          <Button variant="outline" size="sm" className="w-full cursor-pointer gap-1.5" onClick={() => void openSigned("download")} disabled={busy !== null}>
-            {busy === "download" ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-            Download
-          </Button>
+        <div className="flex-shrink-0 px-5 py-4 border-t border-border flex flex-col gap-2.5">
+          {canDownload && (
+            <Button variant="outline" size="sm" className="w-full cursor-pointer gap-1.5" onClick={() => void openSigned("download")} disabled={busy !== null}>
+              {busy === "download" ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              Download
+            </Button>
+          )}
+          {canPrint && (
+            <Button variant="outline" size="sm" className="w-full cursor-pointer gap-1.5" onClick={() => void printDoc()} disabled={busy !== null}>
+              <Printer className="w-3.5 h-3.5" /> Print
+            </Button>
+          )}
+          {canDelete && <DeleteRecordButton table="documents" id={doc.id} what="this document" className="w-full" onDone={onClose} />}
           {canVerify && !["approved", "rejected", "archived", "superseded"].includes(doc.status) && (
             <div className="flex gap-2.5">
+              {canReject && (
               <Button
                 size="sm"
                 variant="destructive"
@@ -408,10 +442,10 @@ function DocDetailPanel({ doc, canVerify, onClose }: { doc: DocumentRow; canVeri
               >
                 <XCircle className="w-3.5 h-3.5" /> Reject
               </Button>
+              )}
               <Button
                 size="sm"
                 className="flex-1 cursor-pointer gap-1.5"
-                style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
                 onClick={() => handleVerify("verify")}
                 disabled={busy !== null}
               >
@@ -474,16 +508,16 @@ function UploadModal({ onClose }: { onClose: () => void }) {
         transition={{ duration: 0.2 }}
         className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
       >
-        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md pointer-events-auto overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between" style={{ background: "linear-gradient(135deg, oklch(0.97 0.015 245), white)" }}>
+        <div className="bg-card rounded-2xl shadow-2xl w-full max-w-md pointer-events-auto overflow-hidden">
+          <div className="px-5 py-4 border-b border-border flex items-center justify-between" style={{ background: "linear-gradient(135deg, color-mix(in oklch, var(--brand-blue) 9%, var(--card)), var(--card))" }}>
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }}>
                 <Upload className="w-3.5 h-3.5 text-white" />
               </div>
-              <p className="text-sm font-bold text-slate-800">Upload Document</p>
+              <p className="text-sm font-bold text-foreground">Upload Document</p>
             </div>
-            <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer">
-              <X className="w-4 h-4 text-slate-400" />
+            <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted cursor-pointer">
+              <X className="w-4 h-4 text-muted-foreground" />
             </button>
           </div>
 
@@ -496,7 +530,7 @@ function UploadModal({ onClose }: { onClose: () => void }) {
             )}
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700">Document Type *</label>
+              <label className="text-xs font-medium text-foreground">Document Type *</label>
               <Select value={documentTypeId} onValueChange={setDocumentTypeId}>
                 <SelectTrigger className="h-9 text-sm">
                   <SelectValue placeholder={types.isLoading ? "Loading…" : "Select document type"} />
@@ -515,7 +549,7 @@ function UploadModal({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-slate-700">Title</label>
+              <label className="text-xs font-medium text-foreground">Title</label>
               <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Defaults to file name" className="h-9 text-sm" />
             </div>
 
@@ -532,7 +566,6 @@ function UploadModal({ onClose }: { onClose: () => void }) {
               <Button variant="outline" onClick={onClose} className="cursor-pointer flex-1" disabled={upload.isPending}>Cancel</Button>
               <Button
                 className="flex-1 cursor-pointer"
-                style={{ background: "linear-gradient(135deg, oklch(0.42 0.18 245), oklch(0.38 0.16 260))" }}
                 onClick={() => void handleUpload()}
                 disabled={upload.isPending || !file || !documentTypeId}
               >

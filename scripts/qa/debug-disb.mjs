@@ -1,0 +1,14 @@
+import { launch, openAs, startServer, stopServer, sql } from "./lib.mjs";
+startServer(4193); const browser = await launch();
+const APP = sql("select application_number from applications where application_number like 'T-QA1-%' limit 1");
+const { pg, log, go } = await openAs(browser, "head.banking@borofirst.test", { width: 1366, height: 768, base: "http://localhost:4193" });
+await go("/bank/approvals", 2200);
+await pg.locator("main tbody tr").filter({ hasText: APP }).getByRole("button", { name: /disbursement/i }).click(); await pg.waitForTimeout(900);
+const d = pg.locator("[role=dialog]").last();
+const inp = (label) => d.locator(`xpath=.//label[starts-with(normalize-space(.), "${label}")]/following-sibling::*[1]`).first().locator("xpath=self::input | .//input").first();
+await inp("Amount paid out").fill("2000000"); await inp("UTR / reference").fill("HDFCN26120500123");
+await d.getByRole("button", { name: /^record disbursement$/i }).click(); await pg.waitForTimeout(2500);
+console.log("dialog:", (await d.innerText().catch(() => "CLOSED")).replace(/\s+/g, " ").slice(0, 500));
+console.log("http:", JSON.stringify(log.http.map((h) => `${h.status} ${h.method} ${h.path} ${h.resBody.slice(0, 300)} REQ ${h.reqBody?.slice(0, 250)}`)));
+console.log("toasts:", JSON.stringify(log.toasts));
+await browser.close(); stopServer();

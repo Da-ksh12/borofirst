@@ -7,7 +7,7 @@
  * docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useState } from "react";
-import { TrendingUp, Download, AlertTriangle } from "lucide-react";
+import { TrendingUp, AlertTriangle } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -92,14 +92,6 @@ export default function FinancialsPage() {
         subtitle="Financial overview — revenue, commissions, payouts, and reconciliation."
         icon={TrendingUp}
         iconColor="oklch(0.54 0.15 155)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {finance.isLoading ? (

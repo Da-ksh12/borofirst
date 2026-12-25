@@ -7,7 +7,7 @@
  * docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useState } from "react";
-import { ClipboardList, Download } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -47,9 +47,9 @@ function ReportTabs({ value, onChange }: { value: ReportId; onChange: (id: Repor
             "px-3 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer",
             value === r.id
               ? "text-white border-transparent"
-              : "bg-white text-muted-foreground border-border hover:text-foreground hover:border-foreground/20",
+              : "bg-card text-muted-foreground border-border hover:text-foreground hover:border-foreground/20",
           )}
-          style={value === r.id ? { background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.30 0.12 255))" } : {}}
+          style={value === r.id ? { background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" } : {}}
         >
           {r.label}
         </button>
@@ -225,14 +225,6 @@ export default function ReportsPage() {
         subtitle="Financial and departmental reports — last 30 days unless noted."
         icon={ClipboardList}
         iconColor="oklch(0.38 0.12 245)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       <ReportTabs value={active} onChange={setActive} />

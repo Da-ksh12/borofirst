@@ -5,15 +5,16 @@ import {
 } from "lucide-react";
 import {
   KpiCard, SectionHeader, ChartPlaceholder, TablePlaceholder,
-  QuickAction, OperationalPanel,
+  QuickAction, OperationalPanel, StatusBadge,
 } from "@/components/dashboard/DashboardPrimitives.tsx";
 import { exportMetrics } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
 import { motion } from "motion/react";
-import { useBankingDashboard } from "@/data/queues.ts";
-import { formatNumber, formatCurrencyCompact } from "@/data/client.ts";
+import { useBankingDashboard, useBankingQueue, useDisbursements } from "@/data/queues.ts";
+import { formatNumber, formatCurrencyCompact, formatCurrency } from "@/data/client.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
 
+import { useCanExport } from "@/permissions/exports.ts";
 // BUG-06: every tile below maps to a field `banking_dashboard()` has been
 // returning in production since Phase 08, with no caller until now.
 
@@ -27,6 +28,12 @@ const QUICK_LINKS = [
 export default function BankDashboard() {
   useRealtime("dashboard");
   const { data: d, isLoading } = useBankingDashboard();
+  const eligibleQueue = useBankingQueue("department", 6);
+  const approvalQueue = useBankingQueue("department", 50);
+  const pendingApprovals = (approvalQueue.data ?? [])
+    .filter((r) => r.bank_status === "approval_committee")
+    .slice(0, 6);
+  const disbursements = useDisbursements(6);
 
   const KPIs = [
     { label: "Pending Submission", icon: ListChecks, color: "oklch(0.42 0.18 245)",
@@ -43,6 +50,7 @@ export default function BankDashboard() {
   // The Export button used to have no handler at all. It exports exactly what
   // is on screen — a tile with no value exports blank, not 0, so "not
   // measured" does not silently become "zero" in a spreadsheet.
+  const canExport = useCanExport();
   const handleExport = () => {
     const rows = KPIs.map((k) => ({
       metric: k.label,
@@ -58,14 +66,12 @@ export default function BankDashboard() {
       <SectionHeader
         title="Bank Operations"
         subtitle="Banking processes, eligible leads, approvals, and disbursement."
-        actions={
-          <button
+        actions={canExport && (<button
               type="button"
               onClick={handleExport}
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer">
             <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
+          </button>)}
       />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -111,38 +117,128 @@ export default function BankDashboard() {
         <ChartPlaceholder title="Approval Rate" subtitle="Approved vs Rejected" type="donut" height="h-52" delay={0.40} />
       </div>
 
-      <OperationalPanel
-        title="Eligible Leads — Ready for Processing"
-        subtitle="Finance-verified leads awaiting bank decision"
-        message="No eligible leads in queue"
-        detail="Leads that have completed verification will appear here for bank review."
-        icon={ListChecks}
-        iconColor="oklch(0.42 0.18 245)"
-        delay={0.42}
-        actions={
-          <Link to="/bank/eligible" className="text-xs font-semibold flex items-center gap-1 cursor-pointer" style={{ color: "oklch(0.42 0.18 245)" }}>
-            View Queue <ArrowRight className="w-3 h-3" />
-          </Link>
-        }
-      />
+      {eligibleQueue.data && eligibleQueue.data.length > 0 ? (
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.42 }}
+          className="bg-card rounded-2xl border border-border shadow-sm p-5"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <p className="text-sm font-bold text-foreground">Eligible Leads — Ready for Processing</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Finance-verified leads awaiting bank decision</p>
+            </div>
+            <Link to="/bank/eligible" className="text-xs font-semibold flex items-center gap-1 cursor-pointer" style={{ color: "oklch(0.42 0.18 245)" }}>
+              View Queue <ArrowRight className="w-3 h-3" />
+            </Link>
+          </div>
+          <div className="space-y-1.5">
+            {eligibleQueue.data.map((r) => (
+              <Link key={r.application_id} to="/bank/eligible" className="flex items-center justify-between gap-3 p-3 rounded-xl hover:bg-secondary/70 transition-all cursor-pointer">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{r.customer_name}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">{r.application_number}{r.lender_name ? ` · ${r.lender_name}` : ""}</p>
+                </div>
+                {r.status && <StatusBadge status={r.status} />}
+              </Link>
+            ))}
+          </div>
+        </motion.div>
+      ) : (
+        <OperationalPanel
+          title="Eligible Leads — Ready for Processing"
+          subtitle="Finance-verified leads awaiting bank decision"
+          message={eligibleQueue.isLoading ? "Loading…" : "No eligible leads in queue"}
+          detail={eligibleQueue.isLoading ? undefined : "Leads that have completed verification will appear here for bank review."}
+          icon={ListChecks}
+          iconColor="oklch(0.42 0.18 245)"
+          delay={0.42}
+          actions={
+            <Link to="/bank/eligible" className="text-xs font-semibold flex items-center gap-1 cursor-pointer" style={{ color: "oklch(0.42 0.18 245)" }}>
+              View Queue <ArrowRight className="w-3 h-3" />
+            </Link>
+          }
+        />
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <TablePlaceholder
-          title="Pending Approvals"
-          subtitle="Applications awaiting bank approval"
-          columns={["Application", "Customer", "Amount", "Product", "Finance Score", "Status"]}
-          emptyMessage="No approvals pending"
-          emptyDetail="Sanctioned applications requiring final approval will appear here."
-          delay={0.48}
-        />
-        <TablePlaceholder
-          title="Recent Disbursements"
-          subtitle="Loans disbursed in this period"
-          columns={["Loan ID", "Customer", "Amount", "Account", "Method", "Date"]}
-          emptyMessage="No disbursements yet"
-          emptyDetail="Disbursed loans will be tracked here."
-          delay={0.52}
-        />
+        {pendingApprovals.length > 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.48 }}
+            className="rounded-2xl overflow-hidden bg-card border border-border shadow-sm"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Pending Approvals</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Applications awaiting bank approval</p>
+              </div>
+              <Link to="/bank/approvals" className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
+                View all <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+            <div className="divide-y divide-border">
+              {pendingApprovals.map((r) => (
+                <Link key={r.application_id} to="/bank/approvals" className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-secondary/50 transition-colors cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{r.customer_name}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{r.application_number}{r.sanctioned_amount ? ` · ${formatCurrency(r.sanctioned_amount)}` : ""}</p>
+                  </div>
+                  {r.status && <StatusBadge status={r.status} />}
+                </Link>
+              ))}
+            </div>
+          </motion.div>
+        ) : (
+          <TablePlaceholder
+            title="Pending Approvals"
+            subtitle="Applications awaiting bank approval"
+            columns={["Application", "Customer", "Amount", "Product", "Finance Score", "Status"]}
+            emptyMessage={approvalQueue.isLoading ? "Loading…" : "No approvals pending"}
+            emptyDetail={approvalQueue.isLoading ? undefined : "Sanctioned applications requiring final approval will appear here."}
+            delay={0.48}
+          />
+        )}
+        {disbursements.data && disbursements.data.length > 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.52 }}
+            className="rounded-2xl overflow-hidden bg-card border border-border shadow-sm"
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-border">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Recent Disbursements</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Loans disbursed in this period</p>
+              </div>
+              <Link to="/bank/disbursement" className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer">
+                View all <ArrowRight className="w-3 h-3" />
+              </Link>
+            </div>
+            <div className="divide-y divide-border">
+              {disbursements.data.map((d2) => (
+                <Link key={d2.id} to="/bank/disbursement" className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-secondary/50 transition-colors cursor-pointer">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">{d2.customer_name}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{d2.application_number} · {formatCurrency(d2.amount)}</p>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{new Date(d2.disbursed_on).toLocaleDateString("en-IN")}</span>
+                </Link>
+              ))}
+            </div>
+          </motion.div>
+        ) : (
+          <TablePlaceholder
+            title="Recent Disbursements"
+            subtitle="Loans disbursed in this period"
+            columns={["Loan ID", "Customer", "Amount", "Account", "Method", "Date"]}
+            emptyMessage={disbursements.isLoading ? "Loading…" : "No disbursements yet"}
+            emptyDetail={disbursements.isLoading ? undefined : "Disbursed loans will be tracked here."}
+            delay={0.52}
+          />
+        )}
       </div>
 
       <div className="rounded-2xl p-5" style={{ background: "oklch(1 0 0)", border: "1px solid oklch(0.89 0.015 230)" }}>

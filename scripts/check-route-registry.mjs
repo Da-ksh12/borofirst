@@ -62,9 +62,19 @@ const check = (label, offenders, hint) => {
   }
 };
 
+// A detail route such as `/lenders/:id` has no menu entry of its own: the guard
+// resolves it by longest-prefix match to its static parent (`/lenders`), which IS
+// in the registry. Treat it as covered when that parent is registered.
+const staticParent = (p) => p.replace(/\/:[^/]+.*$/, "");
+// `/products/new` is the same: a form reached from its list, guarded by it.
+const covered = (p) =>
+  registryPaths.has(p) ||
+  (p.includes("/:") && registryPaths.has(staticParent(p))) ||
+  (p.endsWith("/new") && registryPaths.has(p.slice(0, -"/new".length)));
+
 check(
   "Guarded routes with no registry entry",
-  [...guarded].filter((p) => !registryPaths.has(p)).sort(),
+  [...guarded].filter((p) => !covered(p)).sort(),
   "Add an entry to NAV_REGISTRY, or the route is reachable but unlisted.",
 );
 check(

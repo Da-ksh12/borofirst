@@ -23,7 +23,10 @@ import { useFinanceDashboard, useRevenueReport } from "@/data/finance.ts";
 import { useCreditDashboard, useBankingDashboard } from "@/data/queues.ts";
 import { formatCurrencyCompact, formatNumber, formatPercent } from "@/data/client.ts";
 import { leadStatusConfig, type LeadStatus } from "@/lib/lead-status.ts";
+import { exportMetrics } from "@/lib/export.ts";
+import { notify } from "@/lib/toast.ts";
 
+import { useCanExport } from "@/permissions/exports.ts";
 const PIE_COLORS = [
   "oklch(0.38 0.12 245)", "oklch(0.54 0.15 155)", "oklch(0.65 0.18 30)",
   "oklch(0.65 0.14 65)", "oklch(0.48 0.16 290)", "oklch(0.60 0.10 220)",
@@ -72,6 +75,34 @@ export default function AnalyticsPage() {
 
   const loading = leadStats.isLoading || userStats.isLoading || finance.isLoading;
 
+  // Exports exactly what's on screen — a tile with no value exports blank,
+  // not 0, so "not measured" does not silently become "zero" in a spreadsheet.
+  const canExport = useCanExport();
+  const handleExport = () => {
+    const rows = [
+      { metric: "Total Leads", value: formatNumber(leadStats.data?.total) },
+      { metric: "Lead → Disbursed", value: conversionRate === null ? "" : formatPercent(conversionRate) },
+      { metric: "Active Users", value: formatNumber(userStats.data?.active) },
+      { metric: "Disbursed This Month", value: formatCurrencyCompact(finance.data?.disbursed_amount ?? 0) },
+      { metric: "Credit — Pending", value: formatNumber(credit.data?.pending), detail: "Credit Department" },
+      { metric: "Credit — Approved", value: formatNumber(credit.data?.approved), detail: "Credit Department" },
+      { metric: "Credit — Overdue", value: formatNumber(credit.data?.overdue), detail: "Credit Department" },
+      { metric: "Credit — Approval Rate", value: credit.data?.approval_rate == null ? "" : formatPercent(credit.data.approval_rate), detail: "Credit Department" },
+      { metric: "Banking — Pending Login", value: formatNumber(banking.data?.pending_submission), detail: "Banking Department" },
+      { metric: "Banking — Sanctioned", value: formatNumber(banking.data?.sanctioned), detail: "Banking Department" },
+      { metric: "Banking — Overdue", value: formatNumber(banking.data?.overdue_at_lender), detail: "Banking Department" },
+      { metric: "Banking — Disbursed", value: formatNumber(banking.data?.disbursed_count), detail: "Banking Department" },
+      { metric: "Finance — Pending Commission", value: formatCurrencyCompact(finance.data?.pending_commission ?? 0), detail: "Finance" },
+      { metric: "Finance — Pending Payouts", value: formatCurrencyCompact(finance.data?.pending_payout ?? 0), detail: "Finance" },
+      { metric: "Finance — Today's Revenue", value: formatCurrencyCompact(finance.data?.today_revenue ?? 0), detail: "Finance" },
+      { metric: "Finance — Recovery", value: formatCurrencyCompact(finance.data?.recovery ?? 0), detail: "Finance" },
+      ...leadPie.map((p) => ({ metric: p.name, value: String(p.value), detail: "Lead Status Distribution" })),
+      ...revenueBars.map((r) => ({ metric: String(r.name), value: formatCurrencyCompact(r.revenue), detail: "Revenue by Product" })),
+    ];
+    exportMetrics(rows, "analytics");
+    notify.success("Export ready", `${rows.length} metrics downloaded`);
+  };
+
   return (
     <div className="content-container space-y-6 p-4 sm:p-6 lg:p-8">
       <PageHeader
@@ -79,14 +110,13 @@ export default function AnalyticsPage() {
         subtitle="Platform-wide analytics, trends, and performance insights."
         icon={BarChart3}
         iconColor="oklch(0.38 0.12 245)"
-        actions={
-          <button
+        actions={canExport && (<button
             type="button"
+            onClick={handleExport}
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
+          </button>)}
       />
 
       {loading ? (
@@ -94,9 +124,9 @@ export default function AnalyticsPage() {
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <StatCard label="Total Leads" value={formatNumber(leadStats.data?.total)} tone="info" />
-          <StatCard label="Conversion Rate" value={conversionRate === null ? "—" : formatPercent(conversionRate)} tone="success" />
+          <StatCard label="Lead → Disbursed" value={conversionRate === null ? "—" : formatPercent(conversionRate)} tone="success" />
           <StatCard label="Active Users" value={formatNumber(userStats.data?.active)} tone="progress" />
-          <StatCard label="Disbursed Value" value={formatCurrencyCompact(finance.data?.disbursed_amount ?? 0)} tone="success" />
+          <StatCard label="Disbursed This Month" value={formatCurrencyCompact(finance.data?.disbursed_amount ?? 0)} tone="success" />
         </div>
       )}
 

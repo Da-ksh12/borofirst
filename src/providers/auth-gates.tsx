@@ -1,13 +1,6 @@
 /**
- * Declarative auth gates.
- *
- * Drop-in replacements for the components the app imports from `convex/react`:
+ * Declarative auth gates — the live implementation (Convex is fully gone).
  *   <Authenticated>   <Unauthenticated>   <AuthLoading>
- *
- * Same semantics, backed by Supabase instead of Convex, so the Phase 03b
- * cutover for these ~10 call sites is an import-path change only.
- *
- * STATUS: not yet imported anywhere — Convex's versions are still live.
  */
 import { useSupabaseAuth } from "@/hooks/use-supabase-auth.ts";
 

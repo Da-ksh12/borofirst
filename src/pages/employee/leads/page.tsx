@@ -20,7 +20,9 @@ import { useLeads, type Lead } from "@/data/leads.ts";
 import { useRealtime } from "@/realtime/hooks.ts";
 import { exportRows, type ExportColumn } from "@/lib/export.ts";
 import { notify } from "@/lib/toast.ts";
+import LeadDetailDrawer from "@/pages/leads/_components/LeadDetailDrawer.tsx";
 
+import { useCanExport } from "@/permissions/exports.ts";
 const SCOPES = [
   { id: "All", label: "All" },
   { id: "new", label: "New" },
@@ -43,6 +45,10 @@ export default function EmployeeLeadsPage() {
   useRealtime("leads");
   const [scope, setScope] = useState("All");
   const list = useLeads({ status: scope === "All" ? undefined : scope, limit: 200 });
+  // Clicking a row opens the lead's profile. Keep the live row from the list so a
+  // status change made inside the profile shows straight away.
+  const [picked, setPicked] = useState<Lead | null>(null);
+  const openLead = picked ? ((list.data ?? []).find((l) => l.id === picked.id) ?? picked) : null;
 
   const stats = useMemo(() => {
     const rows = list.data ?? [];
@@ -60,7 +66,8 @@ export default function EmployeeLeadsPage() {
       id: "lead_number",
       header: "Lead",
       sortable: true,
-      value: (r) => r.lead_number,
+      // Searched and sorted by name + number, so "search by name" really finds the person.
+      value: (r) => `${r.first_name} ${r.last_name ?? ""} ${r.lead_number}`.replace(/\s+/g, " ").trim(),
       cell: (r) => (
         <div>
           <p className="font-medium">{r.first_name} {r.last_name ?? ""}</p>
@@ -99,6 +106,7 @@ export default function EmployeeLeadsPage() {
     },
   ];
 
+  const canExport = useCanExport();
   const handleExport = () => {
     const rows = list.data ?? [];
     exportRows(rows, EXPORT_COLUMNS, "my-leads");
@@ -112,15 +120,13 @@ export default function EmployeeLeadsPage() {
         subtitle="Employee workspace — leads assigned to you for processing and follow-up."
         icon={PackageCheck}
         iconColor="oklch(0.60 0.10 220)"
-        actions={
-          <button
+        actions={canExport && (<button
             type="button"
             onClick={handleExport}
             className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> Export My Leads
-          </button>
-        }
+          </button>)}
       />
 
       {list.isLoading ? (
@@ -140,6 +146,7 @@ export default function EmployeeLeadsPage() {
         data={list.data}
         columns={columns}
         getRowId={(r) => r.id}
+        onRowClick={(r) => setPicked(r)}
         isLoading={list.isLoading}
         error={list.error as Error | null}
         onRetry={() => void list.refetch()}
@@ -148,6 +155,8 @@ export default function EmployeeLeadsPage() {
         exportFileName="my-leads"
         emptyState={<PresetEmptyState preset="leads" filtered={scope !== "All"} />}
       />
+
+      <LeadDetailDrawer lead={openLead} onClose={() => setPicked(null)} />
     </div>
   );
 }

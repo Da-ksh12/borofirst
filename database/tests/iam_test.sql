@@ -86,20 +86,28 @@ begin
   perform test_impersonate('customer@borofirst.test');
   n_cust := jsonb_array_length(get_my_auth_context() -> 'permissions');
 
-  -- telecaller >= customer, not strictly >: migration 0058 grants customer
-  -- leads.create (self-service onboarding needs it — verified live, this
-  -- was a genuine blocking gap, not an oversight here) which brings
-  -- customer's count to 8, tying telecaller's. The gradient that actually
-  -- matters — internal staff hierarchy strictly decreasing, and both junior
-  -- roles well below admin — still holds; two roles at the bottom of the
-  -- authority ladder tying on raw permission COUNT was never itself the
-  -- invariant, just an artifact of counts that happened to differ before.
-  if not (n_admin > n_rm and n_rm > n_tele and n_tele >= n_cust) then
-    raise exception 'FAIL T2: permission counts not correctly ordered — admin=%, rm=%, telecaller=%, customer=%',
-      n_admin, n_rm, n_tele, n_cust;
+  -- Comparing telecaller's and customer's raw permission COUNT stopped being
+  -- meaningful at 0058 (customer gained leads.create for self-service
+  -- onboarding, tying telecaller's count) and definitively stopped at 0072
+  -- (customer gained leads.edit too — walking the real onboarding wizard
+  -- end-to-end as a genuine self-signed-up customer showed every step past
+  -- the first is an UPDATE, not an INSERT, so leads.create alone left the
+  -- wizard unable to ever complete; leads_update's own RLS still scopes it
+  -- to can_access_case(), i.e. only the customer's own lead — customer now
+  -- holds one MORE permission than telecaller by count, not by power). What
+  -- actually matters — the internal staff hierarchy strictly decreasing, and
+  -- an external party never approaching admin's authority — still holds and
+  -- is what this asserts; two roles' raw counts crossing was never itself
+  -- the invariant, just an artifact of counts that happened to differ before.
+  if not (n_admin > n_rm and n_rm > n_tele) then
+    raise exception 'FAIL T2: internal staff hierarchy not correctly ordered — admin=%, rm=%, telecaller=%',
+      n_admin, n_rm, n_tele;
+  end if;
+  if not (n_cust < n_rm) then
+    raise exception 'FAIL T2: customer (%) unexpectedly approaches RM-level authority (%)', n_cust, n_rm;
   end if;
 
-  raise notice 'PASS T2  permission gradient: admin=% > rm=% > telecaller=% >= customer=%',
+  raise notice 'PASS T2  permission gradient: admin=% > rm=% > telecaller=%; customer=% (self-service only, RLS-scoped, well below rm)',
     n_admin, n_rm, n_tele, n_cust;
 end
 $$;

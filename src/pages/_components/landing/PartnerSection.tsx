@@ -148,7 +148,7 @@ export default function PartnerSection() {
             </div>
 
             <a
-              href="/onboarding"
+              href="/partner/register"
               className="inline-flex items-center gap-2 h-14 px-8 rounded-2xl font-bold text-base cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-xl"
               style={{
                 background: "linear-gradient(135deg, oklch(0.54 0.15 155), oklch(0.42 0.15 160))",

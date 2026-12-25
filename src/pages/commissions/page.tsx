@@ -30,46 +30,56 @@ import { Button } from "@/components/ui/button.tsx";
 import {
   useCommissions,
   useCommissionStats,
-  useUpdateCommissionStatus,
   type CommissionEarning,
 } from "@/data/commissions.ts";
 import { formatCurrency, formatCurrencyCompact } from "@/data/client.ts";
 import { useIam } from "@/hooks/use-iam.ts";
 import { toAppError } from "@/lib/errors.ts";
+import { useRealtime } from "@/realtime/hooks.ts";
+import RevenueShareSection from "./_components/RevenueShareSection.tsx";
+import CommissionRun from "./_components/CommissionRun.tsx";
+import { useQueryClient } from "@tanstack/react-query";
+import { rpc } from "@/data/client.ts";
 
 const SCOPES = [
   { id: "All", label: "All" },
-  { id: "pending_approval", label: "Pending" },
+  { id: "calculated", label: "To approve" },
   { id: "approved", label: "Approved" },
   { id: "paid", label: "Paid" },
   { id: "disputed", label: "Disputed" },
 ];
 
 function RowActions({ row }: { row: CommissionEarning }) {
-  const update = useUpdateCommissionStatus();
+  const qc = useQueryClient();
   const { context } = useIam();
+  const [busy, setBusy] = useState(false);
 
-  // Approving money is a Finance authority, not an edit. RLS enforces it as
-  // well; this only avoids showing a control that would fail.
+  // Approving money is a Finance authority, not an edit. The database checks it
+  // as well; this only avoids showing a control that would fail.
   const canApprove = context?.permissions.has("commissions.approve") ?? false;
-  if (!canApprove || row.status !== "pending_approval") return null;
+  if (!canApprove || !["calculated", "pending_approval", "disputed"].includes(row.status)) return null;
 
-  const set = (status: string) =>
-    update.mutate(
-      { id: row.id, status },
-      {
-        onSuccess: () => toast.success(`Commission ${status}`),
-        onError: (e) =>
-          toast.error("Could not update", { description: toAppError(e).message }),
-      },
-    );
+  const decide = async (decision: "approve" | "dispute") => {
+    const note = decision === "dispute" ? window.prompt("Why is this commission disputed?") : null;
+    if (decision === "dispute" && !note?.trim()) return;
+    setBusy(true);
+    try {
+      await rpc("approve_commission", { p_earning_id: row.id, p_decision: decision, p_notes: note });
+      toast.success(decision === "approve" ? "Commission approved" : "Commission disputed");
+      void qc.invalidateQueries();
+    } catch (e) {
+      toast.error("Could not update", { description: toAppError(e).message });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="flex gap-1">
-      <Button size="icon" variant="ghost" aria-label="Approve" onClick={() => set("approved")}>
+      <Button size="icon" variant="ghost" aria-label="Approve" disabled={busy} onClick={() => void decide("approve")}>
         <Check className="size-4 text-success" />
       </Button>
-      <Button size="icon" variant="ghost" aria-label="Dispute" onClick={() => set("disputed")}>
+      <Button size="icon" variant="ghost" aria-label="Dispute" disabled={busy} onClick={() => void decide("dispute")}>
         <X className="size-4 text-danger" />
       </Button>
     </div>
@@ -80,6 +90,7 @@ export default function CommissionsPage() {
   const [scope, setScope] = useState("All");
   const list = useCommissions(scope);
   const stats = useCommissionStats();
+  useRealtime("revenueShares");
 
   const columns: Column<CommissionEarning>[] = [
     {
@@ -154,22 +165,23 @@ export default function CommissionsPage() {
         subtitle="Earnings accrued against disbursed files, net of GST and TDS."
         icon={Banknote}
         iconColor="oklch(0.54 0.15 155)"
+        actions={<CommissionRun />}
       />
 
       {stats.isLoading ? (
         <StatGridSkeleton />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <StatCard label="Total earnings" value={s?.total ?? 0} tone="info" />
-          <StatCard label="Pending approval" value={s?.pending ?? 0} tone="warning" />
+          <StatCard label="Earnings (not cancelled)" value={s?.total ?? 0} tone="info" />
+          <StatCard label="To approve" value={s?.pending ?? 0} tone="warning" />
           <StatCard
-            label="Net value"
-            value={formatCurrencyCompact(s?.netAmount ?? 0)}
+            label="Owed to partners & staff"
+            value={formatCurrencyCompact(s?.owedNet ?? 0)}
             tone="success"
           />
           <StatCard
-            label="Awaiting payout"
-            value={formatCurrencyCompact(s?.pendingAmount ?? 0)}
+            label="Approved, awaiting payout"
+            value={formatCurrencyCompact(s?.awaitingPayout ?? 0)}
             tone="progress"
           />
         </div>
@@ -190,6 +202,10 @@ export default function CommissionsPage() {
         rowActions={(row) => <RowActions row={row} />}
         emptyState={<PresetEmptyState preset="reports" filtered={scope !== "All"} />}
       />
+
+      <div className="pt-2 border-t border-border">
+        <RevenueShareSection />
+      </div>
     </div>
   );
 }

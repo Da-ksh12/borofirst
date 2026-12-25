@@ -7,7 +7,7 @@
  * See docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
 import { useMemo } from "react";
-import { DollarSign, Download } from "lucide-react";
+import { DollarSign } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -97,14 +97,6 @@ export default function BankDisbursementPage() {
         subtitle="Bank department — fund disbursement history for approved loan applications."
         icon={DollarSign}
         iconColor="oklch(0.42 0.18 245)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {dashboard.isLoading || list.isLoading ? (

@@ -14,7 +14,7 @@
  *     StorageError separately.
  */
 import { requireSupabase } from "@/supabase/client.ts";
-import { toAppError } from "@/lib/errors.ts";
+import { AppError, toAppError } from "@/lib/errors.ts";
 
 /**
  * Call a PostgreSQL function.
@@ -43,6 +43,27 @@ export async function rpc<T>(
   } catch (e) {
     throw toAppError(e);
   }
+}
+
+/**
+ * The database returns at most 1,000 rows per request, whatever limit is asked for. A total added up from one
+ * request is therefore wrong once a table passes 1,000 rows. This reads every page (in a stable order) so
+ * counts and sums stay right. `page` builds ONE page of the query, ordered by a unique column.
+ */
+export async function readAllPages<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>,
+  maxRows = 50_000,
+): Promise<T[]> {
+  const size = 1000;
+  const out: T[] = [];
+  for (let from = 0; from < maxRows; from += size) {
+    const { data, error } = await page(from, from + size - 1);
+    if (error) throw toAppError(error);
+    const rows = (data ?? []) as T[];
+    out.push(...rows);
+    if (rows.length < size) break;
+  }
+  return out;
 }
 
 /** Read rows from a table. Prefer an RPC when one exists. */
@@ -101,4 +122,21 @@ export function formatPercent(
 ): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
   return `${value.toFixed(digits)}%`;
+}
+
+/**
+ * A row-level-security policy that hides a row does not make an UPDATE fail —
+ * it silently matches zero rows, and the screen would say "Saved" while nothing
+ * changed. Update calls ask for the affected ids back (`.select("id")`) and pass
+ * them here so that case becomes a clear message instead of a false success.
+ */
+export function assertUpdated(rows: unknown[] | null, what = "this"): void {
+  if (!rows || rows.length === 0) {
+    throw new AppError(
+      "FORBIDDEN",
+      `Nothing was saved. You may not have permission to change ${what}, or it was already removed. Refresh the page and try again.`,
+      undefined,
+      true,
+    );
+  }
 }

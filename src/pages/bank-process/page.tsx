@@ -7,7 +7,7 @@
  * `bank/approvals/page.tsx`'s header comment for the reference pattern.
  */
 import { useState } from "react";
-import { Building2, Download } from "lucide-react";
+import { Building2 } from "lucide-react";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { StatusChip } from "@/components/ui/status-chip.tsx";
@@ -15,21 +15,29 @@ import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
 import { StatGridSkeleton } from "@/components/ui/skeleton.tsx";
 import { StatCard } from "@/components/StatCard.tsx";
 import { ScopeTabs } from "@/components/ScopeTabs.tsx";
+import { usePermissions } from "@/hooks/use-iam.ts";
+import { BankingRowActions, waiting } from "@/pages/bank/_components/BankingActions.tsx";
 import { useRealtime } from "@/realtime/hooks.ts";
 import { useBankingQueue, useBankingDashboard, type BankingQueueRow } from "@/data/queues.ts";
 import { formatCurrency } from "@/data/client.ts";
 
+/** Scopes accepted by `banking_queue(p_scope, …)`. "Overdue" is not a database scope, so it filters the full list here. */
 const SCOPES = [
-  { id: "department", label: "All" },
+  { id: "all", label: "All" },
   { id: "mine", label: "Mine" },
-  { id: "pending", label: "Pending login" },
+  { id: "pending_submission", label: "Pending login" },
+  { id: "submitted", label: "Under bank review" },
   { id: "overdue", label: "Overdue" },
 ];
 
 export default function BankProcessPage() {
+  const perms = usePermissions();
+  const canEdit = perms.isSuperAdmin || perms.can("banking", "edit");
+  const canApprove = perms.isSuperAdmin || perms.can("banking", "approve");
   useRealtime("banking");
-  const [scope, setScope] = useState("department");
-  const queue = useBankingQueue(scope, 200);
+  const [scope, setScope] = useState("all");
+  const queue = useBankingQueue(scope === "overdue" ? "all" : scope, 200);
+  const rows = scope === "overdue" ? (queue.data ?? []).filter((r) => r.is_overdue) : queue.data;
   const dashboard = useBankingDashboard();
 
   const columns: Column<BankingQueueRow>[] = [
@@ -70,19 +78,15 @@ export default function BankProcessPage() {
       cell: (r) => <StatusChip status={r.bank_status ?? r.status} size="sm" />,
     },
     {
-      id: "days_pending",
-      header: "Ageing",
+      id: "waiting",
+      header: "Waiting / due",
       sortable: true,
       align: "right",
-      value: (r) => r.days_pending,
-      cell: (r) =>
-        r.days_pending === null ? (
-          <Cell value={null} />
-        ) : (
-          <span className={r.is_overdue ? "font-medium text-danger" : undefined}>
-            {r.days_pending.toFixed(0)}d
-          </span>
-        ),
+      value: (r) => waiting(r)?.n ?? null,
+      cell: (r) => {
+        const w = waiting(r);
+        return w ? <span className={w.overdue ? "font-medium text-danger" : undefined}>{w.label}</span> : <Cell value={null} />;
+      },
     },
   ];
 
@@ -95,14 +99,6 @@ export default function BankProcessPage() {
         subtitle="Complete bank processing queue for loan applications."
         icon={Building2}
         iconColor="oklch(0.42 0.18 245)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export
-          </button>
-        }
       />
 
       {dashboard.isLoading ? (
@@ -119,13 +115,14 @@ export default function BankProcessPage() {
       <ScopeTabs scopes={SCOPES} value={scope} onChange={setScope} />
 
       <DataTable
-        data={queue.data}
+        data={rows}
         columns={columns}
         getRowId={(r) => r.application_id}
         isLoading={queue.isLoading}
         error={queue.error as Error | null}
         onRetry={() => void queue.refetch()}
         caption="Bank processing queue"
+        rowActions={(r) => <BankingRowActions row={r} canEdit={canEdit} canApprove={canApprove} />}
         searchPlaceholder="Search by application, customer or bank…"
         exportFileName="bank-queue"
         emptyState={<PresetEmptyState preset="queue" />}

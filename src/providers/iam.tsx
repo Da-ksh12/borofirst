@@ -27,6 +27,9 @@ export function IamProvider({ children }: { children: React.ReactNode }) {
   const [context, setContext] = useState<ResolvedAuthContext | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Whose permissions have been read. Until it is the signed-in person, they are still loading. */
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const userId = session?.user?.id ?? null;
 
   const load = useCallback(async () => {
     const supabase = getSupabase();
@@ -34,6 +37,7 @@ export function IamProvider({ children }: { children: React.ReactNode }) {
     // Signed out, or Supabase not configured: no context, and that is not an error.
     if (!supabase || status !== "authenticated") {
       setContext(null);
+      setLoadedFor(null);
       setIsLoading(false);
       setError(null);
       return;
@@ -65,9 +69,10 @@ export function IamProvider({ children }: { children: React.ReactNode }) {
       // Fail CLOSED: an unreadable context grants nothing.
       setContext(null);
     } finally {
+      setLoadedFor(userId);
       setIsLoading(false);
     }
-  }, [status]);
+  }, [status, userId]);
 
   useEffect(() => {
     void load();
@@ -76,11 +81,13 @@ export function IamProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<IamState>(
     () => ({
       context,
-      isLoading: isLoading || status === "loading",
+      // Signed in but not yet read for this person: still loading. Without this there is one moment with no
+      // permissions and "not loading", and a page opened by its address was judged (and refused) in that moment.
+      isLoading: isLoading || status === "loading" || (status === "authenticated" && loadedFor !== userId),
       error,
       refresh: load,
     }),
-    [context, isLoading, status, error, load],
+    [context, isLoading, status, error, load, loadedFor, userId],
   );
 
   return <IamContext.Provider value={value}>{children}</IamContext.Provider>;

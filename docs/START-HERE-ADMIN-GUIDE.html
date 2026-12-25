@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Borofirst — Start Here (Admin Guide)</title>
+<style>
+  :root { --ink:#1a2233; --mute:#5b6577; --line:#d9dfe9; --soft:#f3f6fa; --green:#1f7a3d; --blue:#1b3a8f; --warn:#b45309; --warnbg:#fff7e6; --bad:#b42318; --badbg:#fdeceb; --ok:#e8f5ec; }
+  * { box-sizing:border-box; }
+  body { font:16px/1.6 system-ui,Segoe UI,Roboto,Arial,sans-serif; color:var(--ink); margin:0; background:#fff; }
+  header { background:linear-gradient(135deg,#1f7a3d,#1b3a8f); color:#fff; padding:28px 20px; }
+  header h1 { margin:0 0 4px; font-size:28px; } header p { margin:0; opacity:.92; }
+  .wrap { max-width:980px; margin:0 auto; padding:0 20px 60px; }
+  nav.toc { background:var(--soft); border:1px solid var(--line); border-radius:12px; padding:14px 20px; margin:22px 0; }
+  nav.toc a { display:inline-block; margin:2px 14px 2px 0; color:var(--blue); text-decoration:none; font-weight:600; }
+  h2 { margin:42px 0 8px; font-size:24px; color:var(--blue); border-bottom:3px solid var(--green); padding-bottom:6px; }
+  h3 { margin:26px 0 6px; font-size:18px; }
+  p, li { max-width:75ch; }
+  table { border-collapse:collapse; width:100%; margin:12px 0 18px; font-size:15px; }
+  th, td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--soft); }
+  .box { border-radius:12px; padding:12px 16px; margin:14px 0; border:1px solid var(--line); }
+  .rule { background:var(--ok); border-color:#b9dcc4; }
+  .warn { background:var(--warnbg); border-color:#f3d9a4; }
+  .bad { background:var(--badbg); border-color:#f3b8b3; }
+  .box b.t { display:block; margin-bottom:2px; }
+  ol.steps { counter-reset:s; list-style:none; padding:0; }
+  ol.steps > li { counter-increment:s; position:relative; padding:10px 14px 10px 54px; margin:10px 0; border:1px solid var(--line); border-radius:12px; }
+  ol.steps > li::before { content:counter(s); position:absolute; left:12px; top:10px; width:30px; height:30px; border-radius:50%; background:var(--green); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  code, .k { background:var(--soft); border:1px solid var(--line); border-radius:6px; padding:1px 6px; font-size:.92em; }
+  .msg { background:#f0f4ff; border:1px dashed #9db0e8; border-radius:10px; padding:12px 16px; white-space:pre-wrap; font-family:inherit; }
+  .small { color:var(--mute); font-size:14px; }
+  @media print { header { background:#1b3a8f !important; -webkit-print-color-adjust:exact; print-color-adjust:exact; } nav.toc { display:none; } h2 { break-after:avoid; } ol.steps > li, .box, table { break-inside:avoid; } }
+</style>
+</head>
+<body>
+<header><div class="wrap" style="padding-bottom:0">
+  <h1>Borofirst — Start Here</h1>
+  <p>How people, roles and "who sees what" work · how to onboard an employee · what every number means</p>
+</div></header>
+
+<div class="wrap">
+<nav class="toc"><b>Contents:</b><br>
+  <a href="#idea">1. The one idea</a><a href="#today">2. Your setup today</a><a href="#onboard">3. Add an employee</a><a href="#test">4. Check what they see</a>
+  <a href="#leads">5. Leads: owner &amp; who sees them</a><a href="#day1">6. Their first day</a><a href="#numbers">7. What the numbers mean</a><a href="#faq">8. Questions people ask</a><a href="#check">9. Go-live checklist</a>
+</nav>
+
+<h2 id="idea">1. The one idea — four things decide everything</h2>
+<p>Every person in the portal has these four things. If you remember them, nothing will confuse you.</p>
+<table>
+  <tr><th style="width:22%">Thing</th><th>What it decides</th><th style="width:30%">Where you set it</th></tr>
+  <tr><td><b>Login</b></td><td>Their email and password. This is how they get in.</td><td><span class="k">Employees &amp; Users</span> → Create User</td></tr>
+  <tr><td><b>Role</b></td><td><b>What they can do</b>: which menus appear and which buttons work (view, create, edit, assign, approve, export…). One role = a list of ticks.</td><td><span class="k">Roles &amp; Permissions</span> (only the Super Admin can tick)</td></tr>
+  <tr><td><b>Data scope</b></td><td><b>Whose work they see.</b> This is the "only see their own work" setting. It belongs to the role. Five choices below.</td><td>When the role is made, and any time after on the role's window (<b>Whose work this role sees</b>)</td></tr>
+  <tr><td><b>Place</b></td><td>Their <b>branch</b>, <b>department</b> and <b>reporting manager</b>. The scope uses these: "my branch" means the branch you put them in.</td><td><span class="k">Employees &amp; Users</span> → Create User / their profile</td></tr>
+</table>
+
+<h3>The five data scopes</h3>
+<table>
+  <tr><th style="width:18%">Scope</th><th>What the person sees</th><th>Good for</th></tr>
+  <tr><td><b>Self</b></td><td>Only records <b>assigned to them</b> (their own leads, files, tasks). Nobody else's.</td><td>Tele-callers, RMs, executives — <b>this is "see only their work"</b></td></tr>
+  <tr><td><b>Team</b></td><td>Their own + the people who report to them (directly or below).</td><td>Team leaders, ZSM / RSM</td></tr>
+  <tr><td><b>Branch</b></td><td><b>Everything in their branch</b> — assigned to anyone, <b>or not assigned to anyone yet</b>.</td><td>Branch managers only</td></tr>
+  <tr><td><b>Department</b></td><td>Everything in their department.</td><td>Department heads</td></tr>
+  <tr><td><b>Company</b></td><td>Everything.</td><td>Owner, MD, Super Admin</td></tr>
+</table>
+<div class="box rule"><b class="t">Rule 1 — the most important sentence in this guide</b>
+  Role gives the <b>buttons</b>. Scope gives the <b>rows</b>. A person with the "Leads" role and scope <b>Self</b> sees the Leads menu, but only their own leads.</div>
+<div class="box rule"><b class="t">Rule 2</b> Scope never lets someone do <i>more</i> than their role allows. It only limits <i>how much data</i> they can reach.</div>
+<div class="box rule"><b class="t">Rule 3</b> The Super Admin sees everything, always. Other people never see a lead outside their scope, even if they search for it.</div>
+
+<h2 id="today">2. Your setup today (checked on the live portal, 15 Dec 2026)</h2>
+<p>These are the employee roles that exist right now. Please read the "My advice" column — three of them explain the confusion you had.</p>
+<table>
+  <tr><th>Role</th><th>Scope</th><th>People</th><th>What it can do today</th><th>My advice</th></tr>
+  <tr><td><b>Super Admin</b></td><td>Company</td><td>1</td><td>Everything (142 ticks).</td><td>Keep for you only.</td></tr>
+  <tr><td><b>Branch Sales Manager</b> (<code>branch_manager</code>)</td><td>Branch</td><td>2 — Mohit (Head Office), Yogesh (Agra)</td><td>10 ticks: dashboard, documents, follow-ups, view/create/edit lead, view payouts. ("View leads" was added on 16 Dec.)</td><td>Also tick <b>Leads: assign</b>, <b>Applications: view</b> and <b>Customers: view</b> if they should assign work and follow loan files.</td></tr>
+  <tr><td><b>Relationship Manager</b> (<code>rm-sales</code>)</td><td><b>Branch</b></td><td>3 (Atul Singh, Agra, and others)</td><td>22 ticks: leads (view, create, edit, <b>delete, assign, export</b>), follow-ups, applications view, commissions view…</td><td><b>⚠ This is the confusion.</b> Scope is <b>Branch</b>, so every RM sees <b>all</b> leads of the branch. If you want "only their own work" set the scope to <b>Self</b>. Also think about whether RMs should be able to delete or export leads.</td></tr>
+  <tr><td><b>Tele Caller</b> (<code>tele_caller</code>)</td><td>Self</td><td>1</td><td><b>1 tick only</b> (notifications). No leads, no follow-ups.</td><td>Scope is right. <b>It has almost no ticks</b>, so this person will see an empty portal. Tick: Dashboard view, Leads view/create/edit, Follow-ups view/create/edit, Activities create.</td></tr>
+  <tr><td><b>Branch Manager</b> (<code>bm</code>)</td><td>Branch</td><td>0</td><td>83 ticks — a full branch manager.</td><td>Nobody uses it. Either move Mohit and Yogesh to it, or delete it so there is only one "branch manager" role.</td></tr>
+  <tr><td>10 more (Banking Manager, Credit Manager, Finance Manager, HR Manager, MD &amp; CEO, NSM, RSM, ZSM, Verification Executive, and one role named after a person)</td><td>various</td><td>0</td><td><b>0 ticks each</b> — empty shells.</td><td>Delete the ones you will not use. Tick the ones you will before giving them to anybody. Rename the role that carries a person's name.</td></tr>
+</table>
+<div class="box warn"><b class="t">What to decide first (5 minutes)</b>
+  1) Should RMs see only their own leads? → set <b>Relationship Manager</b> to <b>Self</b>.<br>
+  2) Give <b>Tele Caller</b> the ticks above.<br>
+  3) Decide whether <b>Branch Sales Manager</b> may assign leads and see loan files.<br>
+  4) Delete the empty roles you will not use (Roles &amp; Permissions → open role → Delete).</div>
+
+<h2 id="onboard">3. Add an employee — step by step (about 10 minutes)</h2>
+<ol class="steps">
+  <li><b>Pick the role.</b> Ask: "What should this person do all day?" Choose the role that matches (for example <i>Tele Caller</i> or <i>Relationship Manager</i>). Open <span class="k">Roles &amp; Permissions</span> and check two things: the <b>ticks</b> (does it let them do their job?) and the <b>scope</b> (does it show only the data they should see?). If the role is wrong, fix it <b>first</b> — it is easier than fixing later.</li>
+  <li><b>Check the place exists.</b> The person needs a <b>branch</b> and a <b>department</b>. Look in <span class="k">Branches &amp; Hierarchy</span>. If the branch is missing, add it there first. Decide their <b>reporting manager</b> (needed for the Team scope and for team dashboards).</li>
+  <li><b>Create the login.</b> <span class="k">Employees &amp; Users</span> → <b>Create User</b>. Fill:
+    <ul><li><b>Full name</b>, <b>Email</b> (this becomes their login ID), Mobile (10 digits — the box accepts digits only)</li>
+    <li><b>Role first</b>. <b>Department</b> and <b>Designation</b> then fill themselves from the role, and the other lists show only what fits (branches, and managers from that branch or head office).</li>
+    <li><b>Employee code</b> (your own number, like EMP-1042)</li>
+    <li><b>Reporting manager</b> (optional but recommended) and a <b>Password</b> (at least 8 characters)</li></ul>
+  </li>
+  <li><b>Copy the login now.</b> After you save, a screen shows the email and password <b>once</b>. Press <b>Copy email &amp; password</b> and send it to them privately (WhatsApp message to the person, not a group). If you lose it later, use <b>Change Login ID &amp; Password</b> on their profile — it sets a new one.</li>
+  <li><b>Test before you hand over</b> — see section 4. This is the step that stops "why can he see that?" later.</li>
+  <li><b>Send them the first-day message</b> (section 6) with the link <code>https://borofirst.aflix.co.in</code>.</li>
+  <li><b>Give them work.</b> A new person sees nothing to do until leads exist for them. Use <span class="k">Lead Assignment</span> to give them their first leads (section 5).</li>
+</ol>
+<div class="box">If the person is being hired through the portal (<span class="k">Recruitment &amp; Hiring</span>), finish the hiring steps first. When they join, their employee record is created; then you only need their login and role as above.</div>
+<h3>When someone leaves</h3>
+<p>Open their profile in <span class="k">Employees &amp; Users</span> and press <b>Deactivate Account</b> so they cannot sign in. Before that, use <span class="k">Lead Assignment</span> to move their open leads to someone else — a lead stays with its owner until you move it.</p>
+
+<h2 id="test">4. Check what they will see (do this for every new role)</h2>
+<ol class="steps">
+  <li>Open a <b>private / incognito window</b> in your browser (so you stay signed in as Super Admin in the normal window).</li>
+  <li>Go to <code>https://borofirst.aflix.co.in</code> and sign in with the <b>new person's</b> email and password.</li>
+  <li><b>Look at the left menu.</b> It should show only what the job needs. A missing menu = a missing tick. A menu that should not be there = a tick that should not be there.</li>
+  <li>Open <b>Leads / My Leads</b>. Count: it should be only their own work (scope Self) or their team / branch.</li>
+  <li>Try one thing they should <b>not</b> be able to do (for example type <code>/roles</code> after the address). They are simply taken back to their dashboard.</li>
+  <li>Close the private window. You are still signed in as yourself.</li>
+</ol>
+
+<h2 id="leads">5. Leads: who owns a lead, and who sees it</h2>
+<p>This is the part that caused today's question about <b>Mohit</b>. Two separate things:</p>
+<h3>A. Who OWNS a lead (the "Assign to" box)</h3>
+<table>
+  <tr><th>When you create a lead…</th><th>What happens</th></tr>
+  <tr><td><b>"Assign to"</b> = a person</td><td>That person owns it. The branch becomes <b>their</b> branch. Status = <b>Assigned</b>.</td></tr>
+  <tr><td><b>"Assign to" left empty</b> (it says <i>Me (default)</i>)</td><td>The lead goes to <b>you</b>, the person creating it. A staff member never creates an ownerless lead by accident.</td></tr>
+  <tr><td><b>A Branch picked, "Assign to" empty</b></td><td>The lead is <b>unassigned</b>, waiting in that branch's queue. It shows in <span class="k">Lead Assignment</span>.</td></tr>
+  <tr><td>Lead comes from the website / a partner / a customer referral</td><td>It starts unassigned (no staff member created it) and waits in <span class="k">Lead Assignment</span>.</td></tr>
+</table>
+<h3>B. Who SEES a lead</h3>
+<table>
+  <tr><th>Person's scope</th><th>Sees</th></tr>
+  <tr><td>Self</td><td>Only leads where they are the owner</td></tr>
+  <tr><td>Team</td><td>Their leads + leads of people reporting to them</td></tr>
+  <tr><td>Branch</td><td>All leads of their branch — owned by anyone <b>and unassigned ones</b></td></tr>
+  <tr><td>Department / Company</td><td>All leads of the department / all leads</td></tr>
+</table>
+<div class="box warn"><b class="t">The Mohit case (lead LEAD-2026-000055, created today)</b>
+  The lead was <b>not</b> unassigned. It was saved with <b>Mohit as the owner</b> at the moment it was created (the record shows the owner and the branch Head Office set at creation, and nothing changed it afterwards). If "Assign to" had been left empty, it would have gone to the Super Admin ("Me"). Separately, Mohit is a <b>Branch</b>-scope manager of Head Office, so he would have seen it <b>even if it were unassigned</b>, because it belongs to his branch.</div>
+<div class="box rule"><b class="t">How to give a lead to someone else</b> Open the lead → <b>Assign / Reassign</b>, or use <span class="k">Lead Assignment</span> for several. Only people with the <b>Leads: assign</b> tick can do it.</div>
+
+<h2 id="day1">6. Their first day — what to tell them, what they do</h2>
+<h3>Message to send (copy and edit)</h3>
+<div class="msg">Hi &lt;Name&gt;, your Borofirst login is ready.
+Open: https://borofirst.aflix.co.in  → Sign in
+Email: &lt;email&gt;
+Password: &lt;password&gt;
+
+First 10 minutes:
+1) Sign in. 2) Settings → Password &amp; devices → set your own password.
+3) My Profile → add your photo and check your mobile number.
+4) Open My Leads → these are the leads given to you.
+5) Open one lead → call → write what happened (add a note) → set the next follow-up date.
+Every day: check My Tasks and Follow-ups first thing in the morning.
+Any problem → message &lt;your name&gt; with a screenshot.</div>
+<h3>What a new employee does, in order</h3>
+<ol class="steps">
+  <li><b>Sign in and change the password.</b> <span class="k">Settings</span> → <i>Password &amp; devices</i>.</li>
+  <li><b>Complete My Profile.</b> Photo, mobile (digits only, 10), details.</li>
+  <li><b>Open My Leads.</b> These are only the leads assigned to them (if scope is Self).</li>
+  <li><b>Work a lead:</b> open it → call → add the note → set the next follow-up. The lead journey (New → Assigned → Contacted → …) moves as they work.</li>
+  <li><b>Create a lead they found themselves:</b> Leads → <b>New Lead</b>. Leave "Assign to" empty to keep it themselves.</li>
+  <li><b>Every morning:</b> <span class="k">My Tasks</span> and follow-ups due today.</li>
+</ol>
+<h3>How you make sure they actually start</h3>
+<ul>
+  <li><b>Day 0:</b> give them 5–10 leads (Lead Assignment). With no leads, the portal looks empty and people stop using it.</li>
+  <li><b>Day 1:</b> check <span class="k">Employees &amp; Users</span> → their last sign-in; check that they logged at least one call.</li>
+  <li><b>Day 3 and week 1:</b> look at <span class="k">Performance</span> / <span class="k">My Team</span> (if you have them) for calls and follow-ups done.</li>
+  <li>Sit with them for the <b>first lead</b>. One guided lead is worth more than any manual.</li>
+</ul>
+
+<h2 id="numbers">7. What the numbers mean (so no number surprises you)</h2>
+<p>Every total on a screen is one of a few simple sums. Here is what each means.</p>
+<table>
+  <tr><th style="width:26%">Where</th><th style="width:22%">Number</th><th>What it adds up</th></tr>
+  <tr><td>Invoices to Banks</td><td><b>Billed</b></td><td>Approved invoices, minus credit notes.</td></tr>
+  <tr><td></td><td><b>Settled</b></td><td>What the bank paid <b>plus the TDS the bank kept</b> (the bank deposits TDS with the government, but it still counts as paid).</td></tr>
+  <tr><td></td><td><b>Still due</b></td><td>Invoice − what was paid − TDS kept − credit notes. Example: invoice ₹77,880, bank paid ₹77,000 and kept ₹800 TDS → <b>₹80</b> still due.</td></tr>
+  <tr><td>Accounts dashboard</td><td><b>Bank Balance</b></td><td>The company bank account in the ledger. (The old "Ledger Balance" added every account together, which meant nothing, so it was replaced.)</td></tr>
+  <tr><td></td><td><b>Commissions to Approve</b></td><td>Money owed to <b>partners and staff</b> that is waiting for your approval. It does <b>not</b> include what banks will pay you.</td></tr>
+  <tr><td></td><td><b>Paid This Month</b></td><td>Payouts completed <b>in this calendar month</b> (not all time).</td></tr>
+  <tr><td>Commission Management</td><td><b>To approve</b></td><td>Earnings with status <i>Calculated</i> (waiting for approval). The tab and the tile now show the same count.</td></tr>
+  <tr><td></td><td><b>Owed to partners &amp; staff</b></td><td>Net (after GST and TDS) of everything owed and not yet paid. Cancelled ones are left out.</td></tr>
+  <tr><td></td><td><b>Approved, awaiting payout</b></td><td>Approved, but the payment has not gone out yet.</td></tr>
+  <tr><td>Ledger</td><td><b>Entries / Debits / Credits</b></td><td>For the <b>last 30 days</b>. "Entries" counts journal entries once. (Each entry has at least two lines, a debit and a credit, which is why lines are more than entries.)</td></tr>
+  <tr><td>Analytics</td><td><b>Lead → Disbursed</b></td><td>Leads that reached "Disbursed" ÷ all leads, in percent.</td></tr>
+  <tr><td></td><td><b>Disbursed This Month</b></td><td>Loans disbursed this calendar month only.</td></tr>
+  <tr><td>Manager dashboard</td><td><b>Conversion Rate</b></td><td>Leads turned into a customer and a loan file ÷ all leads.</td></tr>
+  <tr><td>Super Admin dashboard</td><td><b>Total leads</b></td><td>Every lead that is not deleted. (Earlier versions stopped counting at 1,000 — fixed.)</td></tr>
+</table>
+<h3>Three money rules to know</h3>
+<div class="box rule"><b class="t">Commission rate = % of the <u>loan amount</u></b> A partner rate of <b>1%</b> on a ₹50 lakh loan pays ₹50,000. It is <b>not</b> a share of Borofirst's income. Typical partner rates are well under 2%. A rate like 80% would pay 80% of the loan — the form allows up to 100%, so check the rate before approving a rule.</div>
+<div class="box rule"><b class="t">Slabs</b> If a bank's slab says 0–50 lakh = 0.5% and 50 lakh–1 crore = 0.4%, a loan of <b>exactly</b> ₹50 lakh gets the <b>higher</b> slab (0.4%). The shared amount always belongs to the upper slab.</div>
+<div class="box warn"><b class="t">TDS and GST on partner commissions are set to 0% right now</b> — the setting says "NOT CONFIGURED". Until your accountant gives the TDS rate (and whether GST applies), partner payouts show <b>no deduction</b>. Do not release real payouts until this is set.</div>
+
+<h2 id="faq">8. Questions people ask</h2>
+<table>
+  <tr><th style="width:34%">Question</th><th>Answer</th></tr>
+  <tr><td>"Why can <i>X</i> see this lead?"</td><td>Check two things: (1) is X the owner? (2) is X's scope Branch / Team / Company and is the lead in that branch / team? Branch managers see all leads of their branch, assigned or not.</td></tr>
+  <tr><td>"How do I make someone see only their own work?"</td><td>Give them a role whose data scope is <b>Self</b>. Open <span class="k">Roles &amp; Permissions</span> → click the role → <b>Whose work this role sees</b> → <b>Self</b> → confirm. It applies to everyone holding that role.</td></tr>
+  <tr><td>"A menu is missing for an employee."</td><td>The role is missing a tick. Open the role and tick the matching permission (each tick has a short explanation). Menus like <i>Leads</i> and <i>My Leads</i> need <b>Leads: view</b>.</td></tr>
+  <tr><td>"He opens a page and lands on the dashboard."</td><td>His role does not have the tick that page needs. Tick it in Roles &amp; Permissions.</td></tr>
+  <tr><td>"I forgot the password I gave."</td><td><span class="k">Employees &amp; Users</span> → the person → <b>Change Login ID &amp; Password</b>. They are signed out everywhere and set their own at next sign-in.</td></tr>
+  <tr><td>"Can I change someone's email / login ID?"</td><td>Yes, same button.</td></tr>
+  <tr><td>"Who can tick permissions?"</td><td>Only the Super Admin.</td></tr>
+  <tr><td>"A mobile number was refused."</td><td>Mobile numbers accept digits only, up to 10.</td></tr>
+  <tr><td>"The numbers look different on two screens."</td><td>Read section 7: they may cover different periods (this month vs all time) or different things (owed to partners vs earned from banks).</td></tr>
+  <tr><td>"A lead says Assigned but shows nobody."</td><td>Refresh the page (Ctrl+Shift+R). Assigned means it has an owner.</td></tr>
+</table>
+
+<h2 id="check">9. Go-live checklist (tick each)</h2>
+<ul>
+  <li>☐ Each role has the right <b>ticks</b> and the right <b>scope</b> (section 2 decisions done).</li>
+  <li>☐ Empty roles deleted or ticked.</li>
+  <li>☐ Branches and departments exist; every employee has a branch, department and manager.</li>
+  <li>☐ Every new employee was <b>tested in a private window</b> (section 4).</li>
+  <li>☐ Each new person has <b>leads waiting</b> on day 0.</li>
+  <li>☐ TDS / GST rates for partner commission set by your accountant.</li>
+  <li>☐ Commission rules checked: partner rates are small percentages of the loan amount.</li>
+  <li>☐ Each bank has its billing office and invoice format (Bank Master → bank → <b>Invoicing</b>).</li>
+  <li>☐ Everyone knows: change the password on day 1, work from <b>My Leads</b>, log every call.</li>
+</ul>
+<p class="small">Written 15 Dec 2026 from the live portal. For every menu and every tick in detail, open the other guide: <b>docs/PORTAL-GUIDE.html</b>.</p>
+</div>
+</body>
+</html>

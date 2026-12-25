@@ -5,10 +5,18 @@
  * app and is excluded from `tsconfig.app.json` (which includes only ./src).
  */
 
-/** Origins permitted to call Edge Functions. Tighten before production. */
+/**
+ * Origins permitted to call Edge Functions. Local dev is always allowed;
+ * the deployed origin(s) come from the PUBLIC_APP_ORIGINS secret (comma-
+ * separated, e.g. "https://app.borofirst.com,https://borofirst.com") so
+ * adding or changing a domain is a Dashboard edit, not a redeploy.
+ */
 const ALLOWED_ORIGINS: string[] = [
   "http://localhost:5173",
-  // TODO(Phase 03b): add the deployed origin(s), e.g. https://app.borofirst.com
+  ...(Deno.env.get("PUBLIC_APP_ORIGINS") ?? "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean),
 ];
 
 export function corsHeaders(origin: string | null): Record<string, string> {

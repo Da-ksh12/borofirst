@@ -80,3 +80,40 @@ export function useMyKyc(customerId: string | null | undefined) {
     },
   });
 }
+
+// ── Deciding a KYC record ─────────────────────────────────────────────────────
+// Start review / approve / reject. The database checks the matching tick again
+// (kyc.edit, kyc.approve, kyc.reject), so these buttons are a convenience, not the guard.
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { assertUpdated } from "@/data/client.ts";
+
+export type KycDecision = "under_review" | "approved" | "rejected";
+
+export function useKycRejectionReasons() {
+  return useQuery({
+    queryKey: ["kyc", "reasons"],
+    enabled: isSupabaseConfigured,
+    staleTime: 10 * 60 * 1000,
+    queryFn: async (): Promise<{ id: string; name: string }[]> => {
+      const { data, error } = await requireSupabase().from("reason_codes").select("id,name").eq("reason_type", "rejection").eq("is_active", true).order("name");
+      if (error) throw toAppError(error);
+      return (data ?? []) as { id: string; name: string }[];
+    },
+  });
+}
+
+export function useSetKycStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; status: KycDecision; reasonId?: string; notes?: string }) => {
+      const now = new Date().toISOString();
+      const patch: Record<string, unknown> = { status: v.status, reviewed_at: now };
+      if (v.status === "approved") patch.approved_at = now;
+      if (v.status === "rejected") { patch.rejection_reason_id = v.reasonId; patch.rejection_notes = v.notes ?? null; }
+      const { data, error } = await requireSupabase().from("customer_kyc").update(patch).eq("id", v.id).select("id");
+      if (error) throw toAppError(error);
+      assertUpdated(data as unknown[] | null, "this KYC record");
+    },
+    onSuccess: () => { void qc.invalidateQueries(); },
+  });
+}

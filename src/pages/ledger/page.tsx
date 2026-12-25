@@ -5,8 +5,11 @@
  * (Phase 10, migration 0044/0045) — real, tested functions with no prior UI
  * caller. See docs/RUNTIME_APPLICATION_AUDIT.md RC-4.
  */
-import { useMemo } from "react";
-import { BookOpen, Download, AlertTriangle } from "lucide-react";
+import { useMemo, useState } from "react";
+import { BookOpen, AlertTriangle, PlusCircle, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button.tsx";
+import { usePermissions } from "@/hooks/use-iam.ts";
+import { PostAdjustmentDialog, ReverseEntryDialog } from "./_components/LedgerActions.tsx";
 import { PageHeader } from "@/components/OperationalPage.tsx";
 import { DataTable, Cell, type Column } from "@/components/ui/data-table.tsx";
 import { PresetEmptyState } from "@/components/ui/empty-state.tsx";
@@ -18,15 +21,22 @@ import { formatCurrency } from "@/data/client.ts";
 
 export default function LedgerPage() {
   useRealtime("dashboard");
+  const perms = usePermissions();
+  const canPost = perms.isSuperAdmin || perms.can("ledger", "create") || perms.can("financials", "edit");
+  const canReverse = perms.isSuperAdmin || perms.can("ledger", "approve") || perms.can("financials", "edit");
+  const [posting, setPosting] = useState(false);
+  const [reversing, setReversing] = useState<{ id: string; number: string } | null>(null);
   const entries = useLedgerEntries(undefined, undefined, undefined, 300);
   const accounts = useAccountsDashboard();
 
+  // Each journal entry has two or more lines (a debit and a credit side), so entries are counted once, and
+  // every line gets its own row key.
+  const lines = useMemo(() => (entries.data ?? []).map((r, i) => ({ ...r, row_key: `${r.entry_id}:${i}` })), [entries.data]);
   const stats = useMemo(() => {
-    const rows = entries.data ?? [];
-    const debit = rows.filter((r) => r.entry_type === "debit").reduce((a, r) => a + r.amount, 0);
-    const credit = rows.filter((r) => r.entry_type === "credit").reduce((a, r) => a + r.amount, 0);
-    return { total: rows.length, debit, credit };
-  }, [entries.data]);
+    const debit = lines.filter((r) => r.entry_type === "debit").reduce((a, r) => a + r.amount, 0);
+    const credit = lines.filter((r) => r.entry_type === "credit").reduce((a, r) => a + r.amount, 0);
+    return { total: new Set(lines.map((r) => r.entry_id)).size, debit, credit };
+  }, [lines]);
 
   const a = accounts.data;
   const booksBalanced = a ? Math.abs(a.trial_balance_check) < 0.01 : true;
@@ -87,23 +97,16 @@ export default function LedgerPage() {
         subtitle="Double-entry accounting ledger — last 30 days of journal entries."
         icon={BookOpen}
         iconColor="oklch(0.45 0.14 175)"
-        actions={
-          <button
-            type="button"
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground border border-border rounded-lg px-3 py-1.5 transition-colors cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" /> Export Ledger
-          </button>
-        }
+        actions={canPost ? <Button size="sm" className="gap-1.5 text-xs cursor-pointer" onClick={() => setPosting(true)}><PlusCircle className="size-3.5" aria-hidden="true" /> Post adjustment</Button> : undefined}
       />
 
       {entries.isLoading ? (
         <StatGridSkeleton />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <StatCard label="Total Entries" value={stats.total} tone="info" />
-          <StatCard label="Total Debits" value={formatCurrency(stats.debit)} tone="progress" />
-          <StatCard label="Total Credits" value={formatCurrency(stats.credit)} tone="progress" />
+          <StatCard label="Entries (last 30 days)" value={stats.total} tone="info" />
+          <StatCard label="Debits (last 30 days)" value={formatCurrency(stats.debit)} tone="progress" />
+          <StatCard label="Credits (last 30 days)" value={formatCurrency(stats.credit)} tone="progress" />
           <StatCard label="Books" value={booksBalanced ? "Balanced" : "Out of balance"} tone={booksBalanced ? "success" : "danger"} />
         </div>
       )}
@@ -116,9 +119,9 @@ export default function LedgerPage() {
       )}
 
       <DataTable
-        data={entries.data}
+        data={entries.data ? lines : undefined}
         columns={columns}
-        getRowId={(r) => r.entry_id}
+        getRowId={(r) => r.row_key}
         isLoading={entries.isLoading}
         error={entries.error as Error | null}
         onRetry={() => void entries.refetch()}
@@ -126,7 +129,14 @@ export default function LedgerPage() {
         searchPlaceholder="Search by account or description…"
         exportFileName="ledger"
         emptyState={<PresetEmptyState preset="reports" />}
+        rowActions={canReverse ? (r) => (
+          <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+            <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-xs cursor-pointer" onClick={() => setReversing({ id: r.entry_id, number: r.entry_number })}><Undo2 className="size-3" aria-hidden="true" /> Reverse</Button>
+          </div>
+        ) : undefined}
       />
+      <PostAdjustmentDialog open={posting} onClose={() => setPosting(false)} />
+      <ReverseEntryDialog entry={reversing} onClose={() => setReversing(null)} />
     </div>
   );
 }

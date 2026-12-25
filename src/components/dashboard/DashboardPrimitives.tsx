@@ -48,7 +48,7 @@ export function KpiCard({ label, value, change, positive = true, icon: Icon, ico
           <span
             className={cn(
               "flex items-center gap-0.5 text-[11px] font-semibold px-2 py-1 rounded-lg",
-              positive ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-500",
+              positive ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-danger",
             )}
           >
             {positive ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
@@ -286,7 +286,7 @@ export function FilterBar({ filters, active, delay = 0 }: FilterBarProps) {
           )}
           style={
             f === (active ?? filters[0])
-              ? { background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.32 0.12 252))" }
+              ? { background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))" }
               : {}
           }
         >
@@ -343,9 +343,9 @@ export function QuickAction({ icon: Icon, label, description, iconColor, onClick
 const STATUS_STYLES: Record<string, string> = {
   active:    "bg-emerald-50 text-emerald-700",
   pending:   "bg-amber-50 text-amber-600",
-  inactive:  "bg-slate-100 text-slate-500",
+  inactive:  "bg-muted text-muted-foreground",
   approved:  "bg-blue-50 text-blue-700",
-  rejected:  "bg-red-50 text-red-500",
+  rejected:  "bg-red-50 text-danger",
   completed: "bg-emerald-50 text-emerald-700",
 };
 
@@ -415,12 +415,12 @@ export function OperationalPanel({
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"
+      className="bg-card rounded-2xl border border-border shadow-sm p-5"
     >
       <div className="flex items-center justify-between mb-4">
         <div>
-          <p className="text-sm font-bold text-slate-800">{title}</p>
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          <p className="text-sm font-bold text-foreground">{title}</p>
+          {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
         </div>
         {actions}
       </div>
@@ -465,12 +465,12 @@ export function AttentionPanel({ title, subtitle, items, isLoading, delay = 0 }:
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, delay }}
-      className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5"
+      className="bg-card rounded-2xl border border-border shadow-sm p-5"
     >
       <div className="flex items-center justify-between mb-4">
         <div>
-          <p className="text-sm font-bold text-slate-800">{title}</p>
-          {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          <p className="text-sm font-bold text-foreground">{title}</p>
+          {subtitle && <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>}
         </div>
         {!isLoading && total > 0 && (
           <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-amber-50 text-amber-700">

@@ -43,11 +43,11 @@ export type FinanceDashboard = {
 /** `accounts_dashboard(p_as_of)` — 0045_finance_accounts_departments.sql */
 export type AccountsDashboard = {
   as_of: string;
+  /** One row per account with a balance, in the natural sign of the account (an asset's balance is debit - credit, a liability's or income's is credit - debit). */
   ledger_summary: Array<{
-    account_code: string;
-    account_name: string;
-    debit: number;
-    credit: number;
+    code: string;
+    name: string;
+    type: string;
     balance: number;
   }>;
   payment_status: {

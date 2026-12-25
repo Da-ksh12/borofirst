@@ -14,6 +14,23 @@
  *    codepage, which otherwise mangles ₹ and every non-Latin name in the book.
  */
 
+import { notify } from "@/lib/toast.ts";
+
+/** Registered by the signed-in shell (permissions/exports.ts): may this person download from this page? */
+let exportGuard: (() => boolean) | null = null;
+export function setExportGuard(fn: (() => boolean) | null): void {
+  exportGuard = fn;
+}
+
+/** False (with a short message) when this person's role may not download from this page. */
+export function mayExportNow(): boolean {
+  if (exportGuard && !exportGuard()) {
+    notify.warning("Download not allowed", "Your role does not include the Export tick for this page. Ask your administrator.");
+    return false;
+  }
+  return true;
+}
+
 export type ExportColumn<T> = {
   header: string;
   value: (row: T) => string | number | null;
@@ -47,6 +64,7 @@ export function downloadDelimited(
   fileName: string,
   format: "csv" | "xls" = "csv",
 ): void {
+  if (!mayExportNow()) return;
   const blob = new Blob(["﻿" + content], {
     type:
       format === "csv"

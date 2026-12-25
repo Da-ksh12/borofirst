@@ -5,12 +5,15 @@ import { primaryRole } from "@/lib/current-user.ts";
 import { motion } from "motion/react";
 import {
   Users, UserPlus, Search, RefreshCw,
-  ChevronDown, MoreHorizontal, Shield, Briefcase,
+  MoreHorizontal, Shield, Briefcase,
   TrendingUp, BarChart3, Landmark, Handshake, CreditCard,
   UserCheck, Building2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty.tsx";
 import CreateUserDialog from "./_components/CreateUserDialog.tsx";
@@ -45,7 +48,9 @@ const TABS = [
   { id: "customer", label: "Customers",   roleFilter: "customer" },
 ];
 
-const INTERNAL_ROLES = ["super_admin", "admin", "manager", "employee", "finance", "accounts", "bank"];
+/** Which accounts each tab holds, by the kind of account (not by role code, which missed every role an admin created). */
+const TAB_PRINCIPAL: Record<string, string> = { internal: "employee", partner: "partner", customer: "customer" };
+type Facet = "role" | "department" | "designation" | "branch" | "status";
 
 /**
  * Mirrors `AppUser` from `@/data/users.ts`.
@@ -60,10 +65,18 @@ type UserRow = {
   email?: string;
   phone?: string;
   role?: string;
+  /** Full name of the first role, like "Branch Sales Manager". */
+  roleName?: string;
   roles: string[];
+  roleNames: string[];
+  principalType: string;
   status?: string;
   department?: string;
   departmentId?: string | null;
+  designation?: string;
+  designationId?: string | null;
+  orgUnitId?: string | null;
+  orgUnitName?: string;
   managerId?: string | null;
   lastLoginAt?: string;
   createdAt?: string;
@@ -90,9 +103,11 @@ function humanizeRole(role: string) {
   return role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function RoleBadge({ role }: { role?: string }) {
+/** The role as written in Roles & Permissions ("Branch Sales Manager"), never a shortened group name. */
+function RoleBadge({ role, name }: { role?: string; name?: string }) {
   const key = role ?? "";
   const cfg = ROLE_CONFIG[key];
+  const label = name?.trim() || (role ? humanizeRole(role) : "No role");
   if (cfg) {
     const Icon = cfg.icon;
     return (
@@ -101,13 +116,13 @@ function RoleBadge({ role }: { role?: string }) {
         style={{ background: cfg.bg, color: cfg.color }}
       >
         <Icon className="w-3 h-3" />
-        {cfg.label}
+        {label}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap bg-muted text-muted-foreground">
-      {role ? humanizeRole(role) : "No role"}
+      {label}
     </span>
   );
 }
@@ -130,60 +145,87 @@ export default function UsersPage() {
   const { data: stats } = useUserStats();
   const [activeTab, setActiveTab] = useState("all");
   const [search, setSearch] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [orgUnitFilter, setOrgUnitFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [designationFilter, setDesignationFilter] = useState("");
+  const [roleChip, setRoleChip] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const roleFilter = useMemo(() => {
-    const tab = TABS.find((t) => t.id === activeTab);
-    if (!tab || !tab.roleFilter) return undefined;
-    if (tab.roleFilter === "internal") return undefined; // handled client-side
-    return tab.roleFilter;
-  }, [activeTab]);
-
-  const { data: rawUsers, isLoading } = useUsers(search);
+  // The search box filters here (name, email, phone, role, department, branch), not in the database call, so a role or
+  // branch typed in the box finds people too.
+  const { data: rawUsers, isLoading } = useUsers();
 
   // Adapt the Supabase shape to what this table renders.
   const users: UserRow[] = useMemo(
     () =>
-      (rawUsers ?? [])
-        .filter((u) => !roleFilter || u.roles.includes(roleFilter))
-        .map((u) => ({
-          _id: u.id,
-          name: u.full_name,
-          email: u.email ?? undefined,
-          phone: u.phone ?? undefined,
-          role: u.roles[0],
-          roles: u.roles,
-          status: u.status,
-          department: u.department ?? undefined,
-          departmentId: u.department_id,
-          managerId: u.reporting_manager_id,
-          lastLoginAt: u.last_login_at ?? undefined,
-          createdAt: u.created_at,
-        })),
-    [rawUsers, roleFilter],
+      (rawUsers ?? []).map((u) => ({
+        _id: u.id,
+        name: u.full_name,
+        email: u.email ?? undefined,
+        phone: u.phone ?? undefined,
+        role: u.roles[0],
+        roleName: u.role_names[0],
+        roles: u.roles,
+        roleNames: u.role_names,
+        principalType: u.principal_type,
+        status: u.status,
+        department: u.department ?? undefined,
+        departmentId: u.department_id,
+        designation: u.designation ?? undefined,
+        designationId: u.designation_id,
+        orgUnitId: u.org_unit_id,
+        orgUnitName: u.org_unit_name ?? undefined,
+        managerId: u.reporting_manager_id,
+        lastLoginAt: u.last_login_at ?? undefined,
+        createdAt: u.created_at,
+      })),
+    [rawUsers],
   );
 
-  // Filter client-side for search & internal tab
-  const filtered = useMemo(() => {
-    let list = users ?? [];
-    if (activeTab === "internal") {
-      // A user counts as internal if ANY held role is internal.
-      list = list.filter((u) => u.roles.some((r) => INTERNAL_ROLES.includes(r)));
+  // Every filter narrows the others: a list only offers values that exist among the people the other filters leave,
+  // so choosing "Internal Staff" or a role never offers customers, or designations nobody in that role has.
+  const passes = (u: UserRow, skip?: Facet) => {
+    if (activeTab !== "all" && u.principalType !== TAB_PRINCIPAL[activeTab]) return false;
+    if (skip !== "role" && roleChip && !u.roles.includes(roleChip)) return false;
+    if (skip !== "department" && departmentFilter && u.departmentId !== departmentFilter) return false;
+    if (skip !== "designation" && designationFilter && u.designation !== designationFilter) return false;
+    if (skip !== "branch" && orgUnitFilter && u.orgUnitId !== orgUnitFilter) return false;
+    if (skip !== "status" && statusFilter && (u.status ?? "active") !== statusFilter) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return [u.name, u.email, u.phone, u.role, ...u.roleNames, u.orgUnitName, u.department, u.designation].some((v) => v?.toLowerCase().includes(q));
+  };
+  const filtered = users.filter((u) => passes(u));
+
+  const choices = (facet: Facet, value: (u: UserRow) => string | null | undefined, label: (u: UserRow) => string | undefined) => {
+    const m = new Map<string, string>();
+    for (const u of users) {
+      const v = value(u);
+      if (v && passes(u, facet)) m.set(v, label(u) ?? v);
     }
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(
-        (u) =>
-          u.name?.toLowerCase().includes(q) ||
-          u.email?.toLowerCase().includes(q) ||
-          u.role?.toLowerCase().includes(q) ||
-          u.department?.toLowerCase().includes(q)
-      );
-    }
-    return list;
-  }, [users, search, activeTab]);
+    return [...m.entries()].map(([v, l]) => ({ value: v, label: l })).sort((x, y) => x.label.localeCompare(y.label));
+  };
+  const departmentChoices = choices("department", (u) => u.departmentId, (u) => u.department);
+  const designationChoices = choices("designation", (u) => u.designation, (u) => u.designation);
+  const branchChoices = choices("branch", (u) => u.orgUnitId, (u) => u.orgUnitName);
+  const statusChoices = choices("status", (u) => u.status ?? "active", (u) => (u.status ?? "active").replace(/^./, (c) => c.toUpperCase()));
+
+  const roleTally = new Map<string, { name: string; count: number }>();
+  for (const u of users) {
+    if (!passes(u, "role")) continue;
+    u.roles.forEach((code, i) => {
+      const e = roleTally.get(code) ?? { name: u.roleNames[i] ?? humanizeRole(code), count: 0 };
+      e.count += 1;
+      roleTally.set(code, e);
+    });
+  }
+  const roleCounts = [...roleTally.entries()].map(([code, v]) => ({ code, ...v })).sort((x, y) => y.count - x.count || x.name.localeCompare(y.name));
+
+  const clearFilters = () => { setDepartmentFilter(""); setDesignationFilter(""); setOrgUnitFilter(""); setStatusFilter(""); setRoleChip(""); };
+  const hasFilters = Boolean(departmentFilter || designationFilter || orgUnitFilter || statusFilter || roleChip);
 
   const callerRole = primaryRole(context);
 
@@ -221,7 +263,7 @@ export default function UsersPage() {
               onClick={() => setShowCreate(true)}
               className="gap-2 cursor-pointer h-10 px-5 font-semibold"
               style={{
-                background: "linear-gradient(135deg, oklch(0.38 0.12 245), oklch(0.28 0.12 250))",
+                background: "linear-gradient(135deg, var(--brand-blue), var(--brand-navy))",
                 color: "white",
                 border: "none",
               }}
@@ -266,25 +308,24 @@ export default function UsersPage() {
         >
           <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-4">Role Distribution</p>
           <div className="flex flex-wrap gap-2">
-            {Object.entries(ROLE_CONFIG).map(([role, cfg]) => {
-              const count = stats?.byRole[role] ?? 0;
-              if (count === 0) return null;
-              const Icon = cfg.icon;
+            {roleCounts.map(({ code, name, count }) => {
+              const cfg = ROLE_CONFIG[code];
+              const Icon = cfg?.icon;
+              const on = roleChip === code;
               return (
-                <span
-                  key={role}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full cursor-pointer transition-all hover:opacity-80"
-                  style={{ background: cfg.bg, color: cfg.color }}
-                  onClick={() => {
-                    if (INTERNAL_ROLES.includes(role)) setActiveTab("internal");
-                    else setActiveTab(role === "customer" ? "customer" : role === "partner" ? "partner" : "all");
-                    setSearch("");
-                  }}
+                <button
+                  type="button"
+                  key={code}
+                  aria-pressed={on}
+                  title={`Show only ${name}`}
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full cursor-pointer transition-all hover:opacity-80 ${on ? "ring-2 ring-primary" : ""} ${cfg ? "" : "bg-muted text-muted-foreground"}`}
+                  style={cfg ? { background: cfg.bg, color: cfg.color } : undefined}
+                  onClick={() => { setRoleChip(on ? "" : code); setSearch(""); }}
                 >
-                  <Icon className="w-3 h-3" />
-                  {cfg.label}
-                  <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px]" style={{ background: `${cfg.color}25` }}>{count}</span>
-                </span>
+                  {Icon && <Icon className="w-3 h-3" />}
+                  {name}
+                  <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-black/10">{count}</span>
+                </button>
               );
             })}
           </div>
@@ -306,7 +347,7 @@ export default function UsersPage() {
           {TABS.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => { setActiveTab(tab.id); clearFilters(); }}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap"
               style={
                 activeTab === tab.id
@@ -323,11 +364,38 @@ export default function UsersPage() {
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search by name, email, role…"
+            placeholder="Search name, role, designation, branch…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="pl-9 h-10 rounded-xl"
           />
+        </div>
+
+        {/* Filters */}
+        <div className="flex flex-wrap items-center gap-2">
+          {([
+            ["All departments", departmentFilter, setDepartmentFilter, departmentChoices, "w-40"],
+            ["All designations", designationFilter, setDesignationFilter, designationChoices, "w-44"],
+            ["All branches", orgUnitFilter, setOrgUnitFilter, branchChoices, "w-40"],
+            ["All statuses", statusFilter, setStatusFilter, statusChoices, "w-36"],
+          ] as const).map(([all, value, setValue, options, width]) => (options.length === 0 && !value ? null : (
+            <Select key={all} value={value || "__all"} onValueChange={(v) => setValue(v === "__all" ? "" : v)}>
+              <SelectTrigger className={`h-10 ${width} rounded-xl text-xs`} aria-label={all}><SelectValue placeholder={all} /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all">{all}</SelectItem>
+                {options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )))}
+
+          {hasFilters && (
+            <button
+              onClick={clearFilters}
+              className="text-xs font-semibold text-muted-foreground hover:text-foreground px-2 h-10 cursor-pointer"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </motion.div>
 
@@ -340,8 +408,8 @@ export default function UsersPage() {
         style={{ background: "oklch(1 0 0)", border: "1px solid oklch(0.89 0.015 230)", boxShadow: "0 2px 8px oklch(0.38 0.12 245 / 4%)" }}
       >
         {/* Table header */}
-        <div className="hidden md:grid grid-cols-[2fr_2fr_1.5fr_1.2fr_1fr_1fr_44px] gap-4 px-5 py-3 border-b border-border">
-          {["User", "Email", "Role", "Department", "Last Login", "Status", ""].map((h) => (
+        <div className="hidden md:grid grid-cols-[2fr_2fr_1.5fr_1.2fr_1fr_1fr_1fr_44px] gap-4 px-5 py-3 border-b border-border">
+          {["User", "Email", "Role", "Department", "Branch", "Last Login", "Status", ""].map((h) => (
             <span key={h} className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{h}</span>
           ))}
         </div>
@@ -370,10 +438,10 @@ export default function UsersPage() {
               <EmptyMedia variant="icon"><Users /></EmptyMedia>
               <EmptyTitle>No users found</EmptyTitle>
               <EmptyDescription>
-                {search ? "Try adjusting your search query." : "No users in this category yet."}
+                {search || hasFilters ? "Try adjusting your search or filters." : "No users in this category yet."}
               </EmptyDescription>
             </EmptyHeader>
-            {callerRole === "super_admin" && !search && (
+            {callerRole === "super_admin" && !search && !hasFilters && (
               <EmptyContent>
                 <Button size="sm" onClick={() => setShowCreate(true)} className="gap-2 cursor-pointer">
                   <UserPlus className="w-4 h-4" /> Create User
@@ -401,7 +469,7 @@ export default function UsersPage() {
                   initial={{ opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ duration: 0.25, delay: i * 0.03 }}
-                  className="grid grid-cols-1 md:grid-cols-[2fr_2fr_1.5fr_1.2fr_1fr_1fr_44px] gap-4 px-5 py-4 items-center hover:bg-muted/30 transition-colors cursor-pointer group"
+                  className="grid grid-cols-1 md:grid-cols-[2fr_2fr_1.5fr_1.2fr_1fr_1fr_1fr_44px] gap-4 px-5 py-4 items-center hover:bg-muted/30 transition-colors cursor-pointer group"
                   onClick={() => setSelectedUser(user)}
                 >
                   {/* User */}
@@ -423,11 +491,14 @@ export default function UsersPage() {
 
                   {/* Role */}
                   <div className="hidden md:flex">
-                    <RoleBadge role={user.role} />
+                    <RoleBadge role={user.role} name={user.roleName} />
                   </div>
 
                   {/* Dept */}
                   <p className="hidden md:block text-xs text-muted-foreground truncate">{user.department ?? "—"}</p>
+
+                  {/* Branch */}
+                  <p className="hidden md:block text-xs text-muted-foreground truncate">{user.orgUnitName ?? "—"}</p>
 
                   {/* Last login */}
                   <p className="hidden md:block text-xs text-muted-foreground">{fmt(user.lastLoginAt)}</p>
@@ -449,7 +520,7 @@ export default function UsersPage() {
 
                   {/* Mobile badges */}
                   <div className="md:hidden flex gap-2 flex-wrap">
-                    <RoleBadge role={user.role} />
+                    <RoleBadge role={user.role} name={user.roleName} />
                     <StatusBadge status={user.status} />
                   </div>
                 </motion.div>
